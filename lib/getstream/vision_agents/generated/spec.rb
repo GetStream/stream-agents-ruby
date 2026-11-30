@@ -107,7 +107,7 @@ module GetStream
         "connectChannel" => {
           method: :post, path: "/v1/agents/channels",
           path_params: [].freeze, query: [].freeze,
-          body: "ConnectChannelRequest", body_required: false,
+          body: "ConnectChannelRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "createAgentConfig" => {
@@ -185,7 +185,7 @@ module GetStream
         "createOptOut" => {
           method: :post, path: "/v1/phone/opt-outs",
           path_params: [].freeze, query: [].freeze,
-          body: "CreateOptOutRequest", body_required: false,
+          body: "CreateOptOutRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "createPriceChange" => {
@@ -245,7 +245,7 @@ module GetStream
         "createUseCase" => {
           method: :post, path: "/v1/phone/use-cases",
           path_params: [].freeze, query: [].freeze,
-          body: "UseCaseRequest", body_required: false,
+          body: "UseCaseRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "createVoice" => {
@@ -893,7 +893,7 @@ module GetStream
         "linkChannelNumber" => {
           method: :post, path: "/v1/agents/channels/links",
           path_params: [].freeze, query: [].freeze,
-          body: "LinkChannelRequest", body_required: false,
+          body: "LinkChannelRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "listActivity" => {
@@ -1517,7 +1517,7 @@ module GetStream
         "reviewUseCase" => {
           method: :post, path: "/v1/ops/use-cases/{id}/review",
           path_params: %w[id].freeze, query: [].freeze,
-          body: "ReviewUseCaseRequest", body_required: false,
+          body: "ReviewUseCaseRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "revokeLimitGrant" => {
@@ -1565,7 +1565,7 @@ module GetStream
         "saveBusinessProfile" => {
           method: :put, path: "/v1/phone/business-profile",
           path_params: [].freeze, query: [].freeze,
-          body: "BusinessProfileRequest", body_required: false,
+          body: "BusinessProfileRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "saySession" => {
@@ -1613,7 +1613,7 @@ module GetStream
         "setSandboxRecipients" => {
           method: :put, path: "/v1/phone/sandbox/recipients",
           path_params: [].freeze, query: [].freeze,
-          body: "SetSandboxRecipientsRequest", body_required: false,
+          body: "SetSandboxRecipientsRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "setSessionSettings" => {
@@ -1673,7 +1673,7 @@ module GetStream
         "suspendTelephony" => {
           method: :put, path: "/v1/ops/customers/{customer_id}/telephony-suspension",
           path_params: %w[customer_id].freeze, query: [].freeze,
-          body: "SuspendTelephonyRequest", body_required: false,
+          body: "SuspendTelephonyRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "syncAgent" => {
@@ -1799,7 +1799,7 @@ module GetStream
         "updateUseCase" => {
           method: :put, path: "/v1/phone/use-cases/{id}",
           path_params: %w[id].freeze, query: [].freeze,
-          body: "UseCaseRequest", body_required: false,
+          body: "UseCaseRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "updateUser" => {
