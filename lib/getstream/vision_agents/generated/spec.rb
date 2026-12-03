@@ -3256,8 +3256,12 @@ module GetStream
           required: %w[name hash].freeze, open: false
         }.freeze,
         "SyncAgentResult" => {
-          properties: %w[config unchanged warnings].freeze,
+          properties: %w[changes config unchanged warnings].freeze,
           required: %w[unchanged config].freeze, open: false
+        }.freeze,
+        "SyncChange" => {
+          properties: %w[action kind name].freeze,
+          required: %w[kind name action].freeze, open: false
         }.freeze,
         "TagKeySummary" => {
           properties: %w[cost_micros_total coverage key request_count top_values value_count].freeze,
