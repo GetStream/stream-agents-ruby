@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "logger"
 require "net/http"
 require "time"
 require "uri"
@@ -39,14 +40,24 @@ module GetStream
       # offered one only where a tool group of its agent.yaml names it.
       attr_reader :backend, :tools
 
+      # Where this client's workers log the tools they run, a tool that fails and how their
+      # calls went: any Logger, or anything else answering info and warn. nil or false keeps
+      # them quiet. Read on every line, so setting it takes effect at once.
+      #
+      #   client.logger = Rails.logger
+      #   client.logger = nil
+      attr_accessor :logger
+
       # @param backend [Backend] one already built, instead of building one from the options.
       # @param tools [Tools] the app's tools, shared with a client this one is derived from.
+      # @param logger [#info, #warn, nil, false] see #logger; standard error unless given.
       # @param options the Backend options: url, customer_id, api_key, api_secret, token,
       #   user_id and authenticate, each falling back to the environment, and the team and
       #   usage_categories the work is counted against.
-      def initialize(backend: nil, tools: nil, **options)
+      def initialize(backend: nil, tools: nil, logger: Client.default_logger, **options)
         @backend = backend || Backend.new(**options)
         @tools = tools || Tools.new
+        @logger = logger
       end
 
       def get(template, path: {}, query: {}, user_id: nil)
@@ -93,7 +104,7 @@ module GetStream
       # credential and one per user, and switching the user on a shared client would make
       # which user a request was for depend on when it happened to run.
       def as_user(user, token)
-        Client.new(backend: @backend.as_user(user, token), tools: @tools)
+        Client.new(backend: @backend.as_user(user, token), tools: @tools, logger: @logger)
       end
 
       # A client acting for a guest, which is what their conversations belong to.
@@ -141,6 +152,10 @@ module GetStream
       # the socket closes. A tool's own timeout is how long the router waits for one of its
       # calls; without one it waits 30 seconds. A worker that also answers calls or messages
       # hosts the tools with Dispatch#host instead.
+      #
+      # The worker logs to #logger the tools it runs as it starts, a tool that raises, and
+      # every minute that saw calls, how many it has handled, their average and p99 time, and
+      # how many failed.
       #
       #   client = GetStream::VisionAgents::Client.new
       #   client.tools.register("lookup_order", description: "An order by id") { |args| orders.find(args["id"]) }
@@ -299,6 +314,12 @@ module GetStream
       end
 
       class << self
+        # What a client logs to unless told otherwise: standard error, one bare line each, so
+        # a plain script sees what its worker is doing without setting anything up.
+        def default_logger
+          ::Logger.new($stderr, progname: "stream-agents", formatter: ->(_severity, _time, _progname, line) { "#{line}\n" })
+        end
+
         # The generated table, indexed by method and path template.
         def operations
           @operations ||= Generated::OPERATIONS.each_with_object({}) do |(id, operation), index|

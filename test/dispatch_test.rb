@@ -352,6 +352,112 @@ class TestDispatch < LocalRouterTest
     runner&.join(5)
   end
 
+  # A logger that keeps its lines, from any thread.
+  class Lines
+    def initialize
+      @lock = Mutex.new
+      @lines = []
+    end
+
+    def info(line) = @lock.synchronize { @lines << line }
+    def warn(line) = @lock.synchronize { @lines << line }
+    def to_a = @lock.synchronize { @lines.dup }
+  end
+
+  def test_the_worker_logs_the_tools_it_runs_a_tool_that_fails_and_how_its_calls_went
+    lines = Lines.new
+    client.logger = lines
+    client.tools.register("weather_lookup", description: "Weather") { "sunny" }
+    client.tools.register("broken", description: "Always fails") { raise ArgumentError, "no sky today" }
+    @dispatch = VA::Dispatch.new(report_every: 0.05, log_every: 0.3, client: client)
+    dispatch.host(client)
+
+    run_until_closed do |peer|
+      assert_equal ["[stream-agents] running tool dispatch for tools: [weather_lookup, broken]"], lines.to_a
+      peer.send_frame(type: "tool_call", id: "t1", session_id: "s1", name: "weather_lookup", arguments: "{}")
+      peer.receive_type("tool_result")
+      peer.send_frame(type: "tool_call", id: "t2", session_id: "s1", name: "broken", arguments: "{}")
+      peer.receive_type("tool_result")
+      assert_equal "[stream-agents] tool broken failed: no sky today", lines.to_a[1]
+      peer.send_frame(type: "tool_call", id: "t3", session_id: "s1", name: "missing", arguments: "{}")
+      peer.receive_type("tool_result")
+      assert_equal "[stream-agents] the router sent a call of missing, which this worker does not run", lines.to_a[2]
+
+      eventually { lines.to_a.any? { |line| line.include?("so far") } }
+      sleep 0.4
+    end
+
+    summaries = lines.to_a.grep(/so far/)
+    assert_equal 1, summaries.size, "a quiet worker does not repeat its summary"
+    assert_match(/\A\[stream-agents\] so far handled 2 tool calls: [\d.]+ m?s average, [\d.]+ m?s p99, 50% success rate, 1 error\z/,
+                 summaries.first)
+  end
+
+  def test_the_last_calls_are_summed_up_when_the_worker_stops
+    lines = Lines.new
+    client.logger = lines
+    client.tools.register("weather_lookup", description: "Weather") { "sunny" }
+    dispatch.host(client)
+
+    run_until_closed do |peer|
+      peer.send_frame(type: "tool_call", id: "t1", session_id: "s1", name: "weather_lookup", arguments: "{}")
+      peer.receive_type("tool_result")
+    end
+
+    assert_match(/\A\[stream-agents\] so far handled 1 tool call: [\d.]+ m?s average, [\d.]+ m?s p99, 100% success rate, 0 errors\z/,
+                 lines.to_a.last)
+  end
+
+  def test_a_hosted_call_the_router_cancels_is_neither_logged_nor_counted
+    lines = Lines.new
+    client.logger = lines
+    release = Thread::Queue.new
+    finished = Thread::Queue.new
+    client.tools.register("investigate", description: "Investigate for a while") do |tool_call_context, _args|
+      release.pop(timeout: 5)
+      finished << true
+      raise ArgumentError, "gave up" if tool_call_context.cancelled?
+    end
+    dispatch.host(client)
+
+    run_until_closed do |peer|
+      peer.send_frame(type: "tool_call", id: "t1", session_id: "s1", name: "investigate", arguments: "{}")
+      peer.send_frame(type: "tool_cancel", id: "t1", session_id: "s1")
+      sleep 0.05
+      release << true
+      finished.pop(timeout: 5)
+    end
+
+    assert_equal ["[stream-agents] running tool dispatch for tools: [investigate]"], lines.to_a
+  end
+
+  def test_the_worker_logs_to_standard_error_unless_told_otherwise
+    _, logged = capture_io do
+      loud = VA::Client.new(url: @router.url, customer_id: CUSTOMER)
+      loud.tools.register("weather_lookup", description: "Weather") { "sunny" }
+      runner = Thread.new { loud.run_dispatch }
+      @router.peer.close
+      runner.join(5)
+    end
+    assert_equal "[stream-agents] running tool dispatch for tools: [weather_lookup]\n", logged
+  end
+
+  def test_the_worker_logs_nothing_once_the_clients_logger_is_off
+    lines = Lines.new
+    quiet = VA::Client.new(url: @router.url, customer_id: CUSTOMER, logger: lines)
+    quiet.logger = nil
+    quiet.tools.register("broken", description: "Always fails") { raise ArgumentError, "no sky today" }
+    runner = Thread.new { quiet.run_dispatch }
+    peer = @router.peer
+    peer.send_frame(type: "tool_call", id: "t1", session_id: "s1", name: "broken", arguments: "{}")
+    peer.receive_type("tool_result")
+    peer.send_frame(type: "tool_call", id: "t2", session_id: "s1", name: "missing", arguments: "{}")
+    peer.receive_type("tool_result")
+    peer.close
+    runner.join(5)
+    assert_empty lines.to_a
+  end
+
   def test_a_handler_or_hosted_tools_are_needed_before_running
     assert_raises(VA::ConfigurationError) { dispatch.run }
     assert_raises(VA::ConfigurationError) { dispatch.host(client) }

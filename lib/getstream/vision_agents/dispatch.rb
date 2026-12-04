@@ -28,14 +28,18 @@ module GetStream
       # How often, in seconds, the worker reports its load, which is also what keeps the
       # socket from going idle.
       REPORT_EVERY = 15
+      # How often, in seconds, the client's logger is told how the hosted calls went, when any
+      # arrived since it was last told.
+      LOG_EVERY = 60
 
       attr_reader :worker_id
 
-      def initialize(capacity: CAPACITY, report_every: REPORT_EVERY, client: nil)
+      def initialize(capacity: CAPACITY, report_every: REPORT_EVERY, log_every: LOG_EVERY, client: nil)
         raise ConfigurationError, "a worker needs room for at least one conversation" if capacity < 1
 
         @capacity = capacity
         @report_every = report_every
+        @log_every = log_every
         @client = client.is_a?(Client) ? client : Client.new(**(client || {}))
         @lock = Mutex.new
         @handlers = {}
@@ -44,6 +48,9 @@ module GetStream
         @threads = []
         # The hosted calls running, by session and id, which is what tool_cancel names.
         @hosted_calls = {}
+        # The keys of the hosted calls the router cancelled, whose failure is not news.
+        @cancelled = {}
+        @tool_calls = ToolCallStats.new
         # The calls and messages being handled, which is what the router counts against
         # capacity. Hosted tool calls are not.
         @handling = 0
@@ -114,7 +121,7 @@ module GetStream
           raise ConfigurationError, "no session is holding this message; open one with get_or_create_agent"
         end
 
-        acting = Client.new(backend: @client.backend.acting(message.user_id))
+        acting = Client.new(backend: @client.backend.acting(message.user_id), logger: @client.logger)
         images = message.images.map { |image| { url: image.url } } unless message.images.empty?
         Responses.new(acting, message.session_id).answer(message.text, message.request_id, images: images)
       end
@@ -128,13 +135,20 @@ module GetStream
           raise ConfigurationError, "register wait_for_call or wait_for_message, or host tools, before running"
         end
 
+        names = @lock.synchronize { @hosted.flat_map { |offer| offer[:tools].declarations.map { |tool| tool[:name] } } }
+        unless names.empty?
+          log(:info, "running tool dispatch for tools: [#{names.join(", ")}]")
+          summing = Thread.new { sum_up }
+        end
         @socket = @client.socket("/v1/dispatch", query: waiting)
         reporter = Thread.new { report }
         @socket.each_message { |frame| received(frame) if frame.is_a?(Hash) }
       ensure
         reporter&.kill
+        summing&.kill
         @socket&.close
         @lock.synchronize { @threads.dup }.each(&:join)
+        log_tool_calls if summing
         @lock.synchronize { @agents.values }.each(&:close)
       end
 
@@ -162,7 +176,10 @@ module GetStream
         when "tool_cancel"
           # A Ruby thread cannot be stopped safely from outside, so the tool is left to finish
           # and its answer is dropped, unless it asked to be held.
-          @lock.synchronize { @hosted_calls[hosted_key(frame)]&.cancel! }
+          @lock.synchronize do
+            key = hosted_key(frame)
+            @cancelled[key] = true if @hosted_calls[key]&.cancel!
+          end
         when "hosting_refused"
           # A worker whose tools were refused is one nobody will call; saying so beats sitting
           # connected looking healthy.
@@ -185,17 +202,27 @@ module GetStream
         name = frame["name"].to_s
         tools = @lock.synchronize { @hosted.map { |offer| offer[:tools] }.find { |set| set.include?(name) } }
         # id is tool_call_id under the name a router from before it reads.
-        return tell(type: "tool_result", tool_call_id: id, id: id, error: "this worker does not run #{name}") unless tools
+        unless tools
+          log(:warn, "the router sent a call of #{name}, which this worker does not run")
+          return tell(type: "tool_result", tool_call_id: id, id: id, error: "this worker does not run #{name}")
+        end
 
         key = hosted_key(frame)
         tool_call_context = ToolCallContext.from(frame, send: ->(sent) { tell(sent) })
         # Held before the thread starts, so a tool quicker than this line is still found.
         @lock.synchronize { @hosted_calls[key] = tool_call_context }
         thread = Thread.new do
+          started = now
           result = begin
             { output: tools.call(name, frame["arguments"], tool_call_context) }
           rescue StandardError => e
             { error: e.message }
+          end
+          elapsed_ms = (now - started) * 1000
+          # What the router gave up on is neither news nor a measure of the tools.
+          unless @lock.synchronize { @cancelled.key?(key) }
+            log(:warn, "tool #{name} failed: #{result[:error]}") if result.key?(:error)
+            @tool_calls.add(elapsed_ms, failed: result.key?(:error))
           end
           # A call the router cancelled has no answer to give, since the router gave up on it;
           # one out of time still says so.
@@ -204,6 +231,7 @@ module GetStream
           @lock.synchronize do
             @threads.delete(Thread.current)
             @hosted_calls.delete(key)
+            @cancelled.delete(key)
           end
         end
         @lock.synchronize { @threads << thread }
@@ -279,6 +307,87 @@ module GetStream
       def now
         Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
+
+      # Writes one line to the client's logger, read each time so turning it off takes effect
+      # at once.
+      def log(level, line)
+        logger = @client.logger
+        logger.public_send(level, "[stream-agents] #{line}") if logger
+      end
+
+      def sum_up
+        loop do
+          sleep @log_every
+          log_tool_calls
+        end
+      end
+
+      # Sums up the hosted calls handled so far, unless none arrived since the last summary.
+      def log_tool_calls
+        summary = @tool_calls.summary
+        log(:info, summary) if summary
+      end
+
+      # How the hosted calls answered so far went, for the log.
+      class ToolCallStats
+        # How many of the latest durations the p99 is taken over.
+        TIMINGS_KEPT = 1000
+
+        def initialize
+          @lock = Mutex.new
+          @handled = 0
+          @errors = 0
+          @total_ms = 0.0
+          # The latest TIMINGS_KEPT durations, oldest overwritten first.
+          @recent_ms = []
+          @oldest = 0
+          # @handled when the last summary was written, so a quiet worker repeats nothing.
+          @summarized = 0
+        end
+
+        def add(ms, failed:)
+          @lock.synchronize do
+            @handled += 1
+            @total_ms += ms
+            @errors += 1 if failed
+            if @recent_ms.size < TIMINGS_KEPT
+              @recent_ms << ms
+            else
+              @recent_ms[@oldest] = ms
+              @oldest = (@oldest + 1) % TIMINGS_KEPT
+            end
+          end
+        end
+
+        # One line on every call so far, or nil when none arrived since the last one.
+        def summary
+          @lock.synchronize do
+            next nil if @handled == @summarized
+
+            @summarized = @handled
+            sorted = @recent_ms.sort
+            p99 = sorted[(sorted.size * 0.99).ceil - 1] || 0
+            # Rounded down, so a worker with one failure in a thousand never reads 100%.
+            success = ((@handled - @errors) * 1000 / @handled) / 10.0
+            "so far handled #{counted(@handled, 'tool call')}: " \
+              "#{duration(@total_ms / @handled)} average, #{duration(p99)} p99, " \
+              "#{success == success.floor ? success.to_i : success}% success rate, #{counted(@errors, 'error')}"
+          end
+        end
+
+        private
+
+        def counted(count, noun)
+          "#{count} #{noun}#{'s' unless count == 1}"
+        end
+
+        def duration(ms)
+          return format("%.1f s", ms / 1000.0) if ms >= 1000
+
+          ms < 10 ? format("%.1f ms", ms) : "#{ms.round} ms"
+        end
+      end
+      private_constant :ToolCallStats
     end
   end
 end

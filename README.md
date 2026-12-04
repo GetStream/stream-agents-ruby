@@ -202,6 +202,12 @@ client.run_dispatch
 A worker that also answers calls or messages hosts them with `dispatch.host(client)` before
 `dispatch.run`.
 
+The worker logs the tools it runs as it starts, a tool that raises, and every minute that saw
+calls, how many it has handled, their average and p99 time, and how many failed. It writes to
+standard error unless the client is given a `logger:` (any `Logger`, or anything with `info`
+and `warn`, such as `Rails.logger`); `Client.new(logger: nil)`, or `client.logger = nil`, keeps
+it quiet.
+
 A tool can say who runs it and how it is shown: `executor: "client"` for one a person's device
 runs (this process still answers it, once the device has reported), and `display_title:` for
 the words shown while it runs, such as `"Checking your order"`.

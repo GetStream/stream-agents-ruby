@@ -21,8 +21,9 @@ class LocalRouterTest < Minitest::Test
     @router.close
   end
 
+  # Quiet: a test that reads the log hands the client a logger of its own.
   def client
-    @client ||= VA::Client.new(url: @router.url, customer_id: CUSTOMER)
+    @client ||= VA::Client.new(url: @router.url, customer_id: CUSTOMER, logger: nil)
   end
 
   # Waits for a condition a background thread makes true.
