@@ -3104,8 +3104,8 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "SessionMemory" => {
-          properties: %w[app_id filter user_id].freeze,
-          required: [].freeze, open: false
+          properties: %w[app_id enabled filter user_id].freeze,
+          required: %w[enabled].freeze, open: false
         }.freeze,
         "SessionPage" => {
           properties: %w[has_more items next_cursor].freeze,

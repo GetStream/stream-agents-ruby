@@ -35,7 +35,7 @@ class TestAgent < LocalRouterTest
     assert started
     assert_equal({ "agent" => "support", "user_id" => "support", "user_name" => "support", "agent_id" => "support",
                    "tags" => { "env" => "production", "team" => "7" },
-                   "memory" => { "user_id" => "123", "filter" => { "plan" => "pro" } },
+                   "memory" => { "enabled" => true, "user_id" => "123", "filter" => { "plan" => "pro" } },
                    "start_voice" => true }, session_request)
   end
 
@@ -337,6 +337,24 @@ class TestAgent < LocalRouterTest
     assert_raises(VA::RouterError) { agent.join(participant_wait_timeout: 0) }
     assert_equal 1, @router.seen(:post, "/v1/agents/sessions/sess_9/stop").size
     assert_empty @router.seen(:delete, "/v1/agents/sessions/sess_9")
+  end
+
+  def test_a_memory_filter_that_names_no_user_leaves_memory_off
+    serve_session
+
+    [[{ plan: "pro" }, { "plan" => "pro" }], [{ user_id: "" }, nil], [{ user_id: "", plan: "pro" }, { "plan" => "pro" }]]
+      .each do |filter, narrowing|
+      agent(memory_filter: filter).chat { nil }
+
+      memory = session_request["memory"]
+      assert_equal false, memory["enabled"], filter.inspect
+      refute memory.key?("user_id"), filter.inspect
+      if narrowing.nil?
+        refute memory.key?("filter"), filter.inspect
+      else
+        assert_equal narrowing, memory["filter"], filter.inspect
+      end
+    end
   end
 
   def test_chat_holds_the_conversation_in_writing
