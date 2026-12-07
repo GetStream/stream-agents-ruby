@@ -2776,7 +2776,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "ModelTokens" => {
-          properties: %w[cached_input_tokens cost_micros input_parts input_tokens modality model output_tokens provider requests].freeze,
+          properties: %w[cached_input_tokens cost_micros input_parts input_tokens label modality model output_tokens provider requests].freeze,
           required: %w[cached_input_tokens cost_micros input_parts input_tokens modality model output_tokens provider requests].freeze, open: false
         }.freeze,
         "ModelVoice" => {
