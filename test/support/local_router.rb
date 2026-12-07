@@ -24,7 +24,8 @@ class LocalRouter
       @inbox = Thread::Queue.new
       @lock = Mutex.new
       @env = nil
-      @driver = WebSocket::Driver.server(self, binary_data_format: :string)
+      @driver = WebSocket::Driver.server(self, protocols: [GetStream::VisionAgents::Backend::WS_PROTOCOL],
+                                               binary_data_format: :string)
       @driver.on(:connect) { @driver.start }
       @driver.on(:message) { |event| @inbox << decode(event.data) }
       @driver.on(:close) do

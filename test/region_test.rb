@@ -49,8 +49,8 @@ class TestRegion < LocalRouterTest
     assert_equal [host], RegionalRedirect.hosts
     request = @router.last(:get, "/v1/agents/simulations")
     assert_equal host, request.headers["host"]
-    assert_equal "test-key", request.headers["api_key"]
-    assert_equal "jwt", request.headers["stream-auth-type"]
+    assert_equal "test-key", request.query["api_key"]
+    refute request.headers.key?("stream-auth-type")
     refute_empty request.headers["authorization"].to_s
   end
 

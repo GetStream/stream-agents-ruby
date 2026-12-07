@@ -9,7 +9,9 @@ class TestClient < LocalRouterTest
     assert_equal [{ "name" => "docs" }], client.get("/v1/agents/configs", query: { name: "docs" })
 
     request = @router.last(:get, "/v1/agents/configs")
-    assert_equal CUSTOMER, request.headers["x-customer-id"]
+    claims = JSON.parse(request.headers["authorization"].delete_prefix("Bearer ").split(".")[1].tr("-_", "+/").unpack1("m"))
+    assert_equal CUSTOMER, claims["app_id"]
+    assert_equal "server", claims["kind"]
     assert_equal({ "name" => "docs" }, request.query)
   end
 
@@ -179,10 +181,11 @@ class TestClient < LocalRouterTest
     keyed.as_guest(guest).agent("support").sessions.query
 
     assert_equal({ "name" => "Ada" }, @router.last(:post, "/v1/agents/guests").json)
-    headers = @router.last(:post, "/v1/agents/sessions/query").headers
-    assert_equal "Bearer tok", headers["authorization"]
-    assert_equal "jwt", headers["stream-auth-type"]
-    assert_equal "key", headers["x-api-key"]
+    req = @router.last(:post, "/v1/agents/sessions/query")
+    assert_equal "Bearer tok", req.headers["authorization"]
+    assert_equal "key", req.query["api_key"]
+    refute req.headers.key?("stream-auth-type")
+    refute req.headers.key?("x-api-key")
   end
 
   def test_claiming_a_guest_is_server_side_only
@@ -203,7 +206,8 @@ class TestClient < LocalRouterTest
     client.router("healthcare", tags: { env: "production" }).search("antibiotics")
 
     request = @router.last(:post, "/v1/search")
-    assert_equal CUSTOMER, request.headers["x-customer-id"]
+    claims = JSON.parse(request.headers["authorization"].delete_prefix("Bearer ").split(".")[1].tr("-_", "+/").unpack1("m"))
+    assert_equal CUSTOMER, claims["app_id"]
     assert_equal({ "query" => "antibiotics", "options" => {}, "config_id" => "healthcare",
                    "tags" => { "env" => "production" } }, request.json)
   end
@@ -239,33 +243,60 @@ class TestClient < LocalRouterTest
     assert_equal 1, @router.seen(:delete, "/v1/agents/users/ada/memories").size
     assert_raises(VA::ConfigurationError) { client.memories.truncate("") }
   end
+
+  def test_socket_offers_jwt_in_sec_websocket_protocol
+    @router.on_socket("/v1/dispatch") { |_peer| nil }
+    keyed = VA::Client.new(url: @router.url, api_key: "key", api_secret: "secret")
+
+    socket = keyed.socket("/v1/dispatch")
+    socket.close
+
+    req = @router.last(:get, "/v1/dispatch")
+    assert_equal "key", req.query["api_key"]
+    protocols = req.headers["sec-websocket-protocol"].to_s.split(",").map(&:strip)
+    assert_includes protocols, "stream-agents.v1"
+    auth_proto = protocols.find { |p| p.start_with?("stream-auth.") }
+    refute_nil auth_proto, "expected stream-auth.<jwt> subprotocol in Sec-WebSocket-Protocol"
+    jwt = auth_proto.delete_prefix("stream-auth.")
+    claims = JSON.parse(jwt.split(".")[1].tr("-_", "+/").unpack1("m"))
+    assert_equal "server", claims["kind"]
+  end
 end
 
 class TestBackend < Minitest::Test
   def test_a_server_credential_signs_a_server_token
     headers = VA::Backend.new(url: "http://router", api_key: "key", api_secret: "secret", user_id: "ada").headers
 
-    assert_equal "server", headers["Stream-Auth-Type"]
-    assert_equal "ada", headers["X-Stream-User-Id"]
+    refute headers.key?("Stream-Auth-Type")
+    refute headers.key?("X-Stream-User-Id")
     header, payload, signature = headers["Authorization"].delete_prefix("Bearer ").split(".")
     expected = VA::Backend.encode(OpenSSL::HMAC.digest("SHA256", "secret", "#{header}.#{payload}"))
     assert_equal expected, signature
-    assert_equal true, JSON.parse(payload.tr("-_", "+/").unpack1("m"))["server"]
+    claims = JSON.parse(payload.tr("-_", "+/").unpack1("m"))
+    assert_equal "authenticated", claims["kind"]
+    assert_equal "ada", claims["user_id"]
   end
 
   def test_behind_the_proxy_a_user_token_is_minted
     headers = VA::Backend.new(url: "http://router", api_key: "key", api_secret: "secret", user_id: "ada",
                               authenticate: true).headers
 
-    assert_equal "jwt", headers["stream-auth-type"]
+    refute headers.key?("stream-auth-type")
     payload = headers["Authorization"].split(".")[1]
-    assert_equal "ada", JSON.parse(payload.tr("-_", "+/").unpack1("m"))["user_id"]
+    claims = JSON.parse(payload.tr("-_", "+/").unpack1("m"))
+    assert_equal "authenticated", claims["kind"]
+    assert_equal "ada", claims["user_id"]
   end
 
-  def test_acting_for_a_user_keeps_the_customer_header
+  def test_acting_for_a_user_keeps_the_app_in_the_token
     headers = VA::Backend.new(url: "http://router", customer_id: "acme").acting_for("ada").headers
 
-    assert_equal({ "X-Customer-Id" => "acme", "X-Stream-User-Id" => "ada" }, headers)
+    refute headers.key?("X-Customer-Id")
+    refute headers.key?("X-Stream-User-Id")
+    tok = headers["Authorization"].delete_prefix("Bearer ")
+    assert tok.end_with?(".")
+    claims = JSON.parse(tok.split(".")[1].tr("-_", "+/").unpack1("m"))
+    assert_equal({ "kind" => "server", "app_id" => "acme", "user_id" => "ada" }, claims)
   end
 
   def test_naming_no_router_goes_to_the_hosted_one_through_the_proxy
@@ -345,10 +376,10 @@ class TestBackend < Minitest::Test
                               usage_categories: %w[project:onboarding env.prod project:onboarding]).headers
 
     claims = claims_of(headers)
-    assert_equal true, claims["server"]
+    assert_equal "server", claims["kind"]
     assert_equal "finance", claims["team"]
     assert_equal %w[env.prod project:onboarding], claims["usage_categories"]
-    assert_equal "env.prod,project:onboarding,team:finance", headers["X-Stream-Usage-Categories"]
+    refute headers.key?("X-Stream-Usage-Categories")
   end
 
   def test_behind_the_proxy_they_are_only_claims
@@ -365,8 +396,8 @@ class TestBackend < Minitest::Test
   def test_a_router_trusting_the_customer_reads_them_from_the_header
     backend = VA::Backend.new(url: "http://router", customer_id: "acme", team: "finance")
 
-    assert_equal({ "X-Customer-Id" => "acme", "X-Stream-Usage-Categories" => "team:finance" }, backend.headers)
-    assert_equal "team:finance", backend.acting_for("ada").headers["X-Stream-Usage-Categories"]
+    assert_equal({ "kind" => "server", "app_id" => "acme", "team" => "finance" }, claims_of(backend.headers))
+    assert_equal "finance", claims_of(backend.acting_for("ada").headers)["team"]
     refute VA::Backend.new(url: "http://router", customer_id: "acme").headers.key?("X-Stream-Usage-Categories")
   end
 

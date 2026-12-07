@@ -56,7 +56,14 @@ module GetStream
         # What arrived before the upgrade, kept for the body of a refusal: the driver reads
         # its status and headers but not its body.
         @handshake = "".b
-        @driver = WebSocket::Driver.client(self, max_length: MAX_MESSAGE, binary_data_format: :string)
+        auth_header = @headers["Authorization"] || @headers["authorization"]
+        protocols = [Backend::WS_PROTOCOL]
+        if auth_header&.start_with?("Bearer ")
+          tok = auth_header.delete_prefix("Bearer ")
+          protocols << "#{Backend::WS_AUTH_PROTOCOL_PREFIX}#{tok}"
+        end
+        @driver = WebSocket::Driver.client(self, protocols: protocols, max_length: MAX_MESSAGE,
+                                                 binary_data_format: :string)
         @headers.each { |name, value| @driver.set_header(name, value) }
         @driver.on(:open) do
           update do

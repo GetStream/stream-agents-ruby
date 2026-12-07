@@ -97,8 +97,10 @@ class TestDispatch < LocalRouterTest
     assert_equal "resp_1", answered.id
     request = @router.last(:post, "/v1/agents/sessions/sess_1/responses")
     assert_equal({ "text" => "hi", "request_id" => "req_1" }, request.json)
-    assert_equal "ada", request.headers["x-stream-user-id"]
-    assert_equal "server", request.headers["stream-auth-type"]
+    claims = JSON.parse(request.headers["authorization"].delete_prefix("Bearer ").split(".")[1].tr("-_", "+/").unpack1("m"))
+    assert_equal "ada", claims["user_id"]
+    assert_equal "server", claims["kind"]
+    assert_equal "key", request.query["api_key"]
     assert_raises(VA::ConfigurationError) { worker.answer(VA::InboundMessage.from({ "text" => "hi" })) }
   end
 
@@ -184,11 +186,11 @@ class TestDispatch < LocalRouterTest
 
     VA::Dispatch.new(client: server).answer(message)
 
-    headers = @router.last(:post, "/v1/agents/sessions/sess_1/responses").headers
-    assert_equal "ada", headers["x-stream-user-id"]
-    claims = JSON.parse(headers["authorization"].delete_prefix("Bearer ").split(".")[1].tr("-_", "+/").unpack1("m"))
-    assert_equal true, claims["server"]
-    refute claims.key?("user_id")
+    req = @router.last(:post, "/v1/agents/sessions/sess_1/responses")
+    claims = JSON.parse(req.headers["authorization"].delete_prefix("Bearer ").split(".")[1].tr("-_", "+/").unpack1("m"))
+    assert_equal "server", claims["kind"]
+    assert_equal "ada", claims["user_id"]
+    assert_equal "key", req.query["api_key"]
   end
 
   def test_a_message_a_session_is_holding_is_not_given_an_agent

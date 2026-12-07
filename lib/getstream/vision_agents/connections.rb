@@ -7,7 +7,7 @@ module GetStream
     # token, and a client holding one is refused naming a user before anything is sent.
     #
     # Every method takes the user as user_id:, named once per call. It goes to the router as
-    # the owner and in X-Stream-User-Id alike, so the two never differ, whoever the client acts
+    # the owner and in the token alike, so the two never differ, whoever the client acts
     # for otherwise. A user's connection is reached only naming that user: another user's is
     # not found, the same as one that does not exist. The app's are reached by every call, one
     # naming a user included. No user_id is the app's own connection.
@@ -46,8 +46,9 @@ module GetStream
       # @param return_url [String] the app's page the browser goes back to when the consent
       #   ends, with connection_id and status added to its query. nil goes back to the dashboard.
       # @return [Hash] the Authorization: launch_url, handoff_token and expires_at.
-      def authorize(id, return_url: nil, user_id: nil)
-        @client.post("#{CONNECTION}/authorizations", path: { id: id }, body: { return_url: presence(return_url) },
+      def authorize(id, return_url: nil, email: nil, user_id: nil)
+        @client.post("#{CONNECTION}/authorizations", path: { id: id },
+                                                     body: { return_url: presence(return_url), email: presence(email) },
                                                      user_id: named(user_id))
       end
 

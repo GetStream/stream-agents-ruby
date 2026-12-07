@@ -25,7 +25,7 @@ module GetStream
     # after this gem shipped still reaches the caller. A 204 answers nil.
     #
     # The HTTP methods and #socket take an optional user_id: the end user that one request is
-    # for, sent in X-Stream-User-Id with this client's own credential, so one client serves
+    # for, named in the token, signed with this client's own credential, so one client serves
     # every user:
     #
     #   api.get("/v1/agents/sessions/{id}", path: { id: "sess_1" }, user_id: "ada")
@@ -206,6 +206,11 @@ module GetStream
         raise ConfigurationError, "#{template} is a socket; open it with #socket" if operation[:socket]
 
         target = URI(@backend.url + expand(operation, template, path, query))
+        unless @backend.api_key.empty?
+          existing = target.query ? URI.decode_www_form(target.query) : []
+          existing << [Backend::API_KEY_PARAM, @backend.api_key]
+          target.query = URI.encode_www_form(existing)
+        end
         payload = encode_body(operation, body)
         started = Net::HTTP.const_get(method.to_s.capitalize).new(target)
         @backend.headers(acting_for: user_id).each { |name, value| started[name] = value }

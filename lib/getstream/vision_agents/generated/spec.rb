@@ -339,8 +339,8 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "deleteOperatorProviderApp" => {
-          method: :delete, path: "/v1/ops/customers/{customer_id}/connectors/{id}/provider-app",
-          path_params: %w[customer_id id].freeze, query: [].freeze,
+          method: :delete, path: "/v1/manage/apps/{app_id}/connectors/{id}/provider-app",
+          path_params: %w[app_id id].freeze, query: [].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
         }.freeze,
@@ -675,7 +675,7 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "getOrganizationActivity" => {
-          method: :get, path: "/v1/ops/orgs/{org_id}/activity",
+          method: :get, path: "/v1/manage/orgs/{org_id}/activity",
           path_params: %w[org_id].freeze, query: %w[since].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
@@ -795,8 +795,8 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "getTelephonySuspension" => {
-          method: :get, path: "/v1/ops/customers/{customer_id}/telephony-suspension",
-          path_params: %w[customer_id].freeze, query: [].freeze,
+          method: :get, path: "/v1/manage/apps/{app_id}/telephony-suspension",
+          path_params: %w[app_id].freeze, query: [].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
         }.freeze,
@@ -819,7 +819,7 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "getUseCaseForReview" => {
-          method: :get, path: "/v1/ops/use-cases/{id}",
+          method: :get, path: "/v1/manage/use-cases/{id}",
           path_params: %w[id].freeze, query: [].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
@@ -885,8 +885,8 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "liftTelephonySuspension" => {
-          method: :delete, path: "/v1/ops/customers/{customer_id}/telephony-suspension",
-          path_params: %w[customer_id].freeze, query: [].freeze,
+          method: :delete, path: "/v1/manage/apps/{app_id}/telephony-suspension",
+          path_params: %w[app_id].freeze, query: [].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
         }.freeze,
@@ -897,7 +897,7 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "listActivity" => {
-          method: :get, path: "/v1/ops/activity",
+          method: :get, path: "/v1/manage/activity",
           path_params: [].freeze, query: %w[from to org_id app_id limit cursor].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
@@ -1167,7 +1167,7 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "listUseCasesForReview" => {
-          method: :get, path: "/v1/ops/use-cases",
+          method: :get, path: "/v1/manage/use-cases",
           path_params: [].freeze, query: %w[status limit cursor].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
@@ -1515,7 +1515,7 @@ module GetStream
           socket: false, client_accessible: true
         }.freeze,
         "reviewUseCase" => {
-          method: :post, path: "/v1/ops/use-cases/{id}/review",
+          method: :post, path: "/v1/manage/use-cases/{id}/review",
           path_params: %w[id].freeze, query: [].freeze,
           body: "ReviewUseCaseRequest", body_required: true,
           socket: false, client_accessible: false
@@ -1545,7 +1545,7 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "runRollup" => {
-          method: :post, path: "/v1/ops/stats/rollup",
+          method: :post, path: "/v1/manage/stats/rollup",
           path_params: [].freeze, query: [].freeze,
           body: "RollupRequest", body_required: true,
           socket: false, client_accessible: false
@@ -1599,8 +1599,8 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "setOperatorProviderApp" => {
-          method: :put, path: "/v1/ops/customers/{customer_id}/connectors/{id}/provider-app",
-          path_params: %w[customer_id id].freeze, query: [].freeze,
+          method: :put, path: "/v1/manage/apps/{app_id}/connectors/{id}/provider-app",
+          path_params: %w[app_id id].freeze, query: [].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
         }.freeze,
@@ -1671,8 +1671,8 @@ module GetStream
           socket: false, client_accessible: false
         }.freeze,
         "suspendTelephony" => {
-          method: :put, path: "/v1/ops/customers/{customer_id}/telephony-suspension",
-          path_params: %w[customer_id].freeze, query: [].freeze,
+          method: :put, path: "/v1/manage/apps/{app_id}/telephony-suspension",
+          path_params: %w[app_id].freeze, query: [].freeze,
           body: "SuspendTelephonyRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
@@ -1824,6 +1824,18 @@ module GetStream
           method: :post, path: "/v1/agents/knowledge/files",
           path_params: [].freeze, query: %w[namespace source].freeze,
           body: nil, body_required: true,
+          socket: false, client_accessible: false
+        }.freeze,
+        "upsertApp" => {
+          method: :put, path: "/v1/manage/apps/{app_id}",
+          path_params: %w[app_id].freeze, query: [].freeze,
+          body: "UpsertAppRequest", body_required: true,
+          socket: false, client_accessible: false
+        }.freeze,
+        "upsertOrganization" => {
+          method: :put, path: "/v1/manage/organizations/{organization_id}",
+          path_params: %w[organization_id].freeze, query: [].freeze,
+          body: "UpsertOrganizationRequest", body_required: true,
           socket: false, client_accessible: false
         }.freeze,
         "validateConnection" => {
@@ -2052,7 +2064,7 @@ module GetStream
           required: %w[id kind launch_url handoff_token expires_at].freeze, open: false
         }.freeze,
         "AuthorizationRequest" => {
-          properties: %w[return_url].freeze,
+          properties: %w[email return_url].freeze,
           required: [].freeze, open: false
         }.freeze,
         "AvailableNumber" => {
@@ -2744,8 +2756,16 @@ module GetStream
           required: %w[organization_id reason subject].freeze, open: false
         }.freeze,
         "ManageStatus" => {
-          properties: %w[actor name].freeze,
-          required: %w[actor].freeze, open: false
+          properties: %w[actor kid name scope].freeze,
+          required: %w[scope kid].freeze, open: false
+        }.freeze,
+        "ManagedApp" => {
+          properties: %w[created_at id name organization_id].freeze,
+          required: %w[id organization_id name created_at].freeze, open: false
+        }.freeze,
+        "ManagedOrganization" => {
+          properties: %w[created_at id name tier].freeze,
+          required: %w[id name created_at].freeze, open: false
         }.freeze,
         "ModelCallTiming" => {
           properties: %w[duration_ms error_code error_message input_tokens model operation_id output_tokens provider purpose started_at success ttft_ms].freeze,
@@ -3382,6 +3402,14 @@ module GetStream
         "UpdateSipTrunkRequest" => {
           properties: %w[codecs host late_offer name password port transport username].freeze,
           required: [].freeze, open: false
+        }.freeze,
+        "UpsertAppRequest" => {
+          properties: %w[name organization_id].freeze,
+          required: %w[organization_id name].freeze, open: false
+        }.freeze,
+        "UpsertOrganizationRequest" => {
+          properties: %w[name tier].freeze,
+          required: %w[name].freeze, open: false
         }.freeze,
         "UsageEvent" => {
           properties: %w[agent_id app_id attributes billable call_id cost_micros error_code meter model occurred_at origin provider purpose quantities session_id sku success tags team usage_categories usage_id user_id].freeze,

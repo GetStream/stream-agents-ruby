@@ -57,7 +57,8 @@ class TestRequestUser < LocalRouterTest
   # handshake's random key.
   def shown(headers)
     kept = headers.to_h.transform_keys(&:downcase).reject do |name, _|
-      %w[authorization host user-agent accept-encoding content-length connection sec-websocket-key].include?(name)
+      %w[authorization host user-agent accept-encoding content-length connection sec-websocket-key
+         sec-websocket-protocol].include?(name)
     end
     token = headers.find { |name, _| name.downcase == "authorization" }&.last.to_s.delete_prefix("Bearer ")
     claims = (JSON.parse(token.split(".")[1].tr("-_", "+/").unpack1("m")).except("iat", "exp") if token.count(".") == 2)
@@ -67,33 +68,39 @@ class TestRequestUser < LocalRouterTest
   def test_a_user_given_is_named_with_the_client_s_own_credential
     clients.each do |kind, client|
       calls(client, user_id: "alice").each do |method, call|
-        headers, claims = shown(call.call.headers)
-        assert_equal "alice", headers["x-stream-user-id"], "#{kind} #{method}"
-        # Behind the proxy the server's token, not bob's: the request is still the backend's.
-        assert_equal({ "server" => true }, claims, "#{kind} #{method}") unless kind == :customer
+        req = call.call
+        headers, claims = shown(req.headers)
+        refute headers.key?("x-stream-user-id"), "#{kind} #{method}"
+        assert_equal "alice", claims["user_id"], "#{kind} #{method}"
+        assert_equal "server", claims["kind"], "#{kind} #{method}"
+        if kind == :customer
+          assert_equal "acme", claims["app_id"], "#{kind} #{method}"
+        else
+          assert_equal "key", req.query["api_key"], "#{kind} #{method}"
+        end
       end
     end
   end
 
   def test_an_empty_user_names_nobody_even_on_a_client_acting_for_one
     calls(clients[:acting], user_id: "").each do |method, call|
-      refute call.call.headers.key?("x-stream-user-id"), method
+      _, claims = shown(call.call.headers)
+      refute claims.key?("user_id"), method
     end
   end
 
   def test_a_user_that_is_not_text_is_sent_as_text
-    assert_equal "42", calls(clients[:customer], user_id: 42)[:get].call.headers["x-stream-user-id"]
+    _, claims = shown(calls(clients[:customer], user_id: 42)[:get].call.headers)
+    assert_equal "42", claims["user_id"]
   end
 
-  # Expected values are the base sha's (fa2a6a66d), probed with the same calls before this change.
   AUTH = {
-    customer: [{ "x-customer-id" => "acme" }, nil],
-    server: [{ "stream-auth-type" => "server", "x-api-key" => "key" }, { "server" => true }],
-    proxy: [{ "api_key" => "key", "stream-auth-type" => "jwt" }, { "server" => true }],
-    server_user: [{ "stream-auth-type" => "server", "x-api-key" => "key", "x-stream-user-id" => "bob" },
-                  { "server" => true }],
-    proxy_user: [{ "api_key" => "key", "stream-auth-type" => "jwt" }, { "user_id" => "bob" }],
-    acting: [{ "api_key" => "key", "stream-auth-type" => "jwt", "x-stream-user-id" => "ada" }, { "server" => true }]
+    customer: [{}, { "kind" => "server", "app_id" => "acme" }],
+    server: [{}, { "kind" => "server" }],
+    proxy: [{}, { "kind" => "server" }],
+    server_user: [{}, { "kind" => "authenticated", "user_id" => "bob" }],
+    proxy_user: [{}, { "kind" => "authenticated", "user_id" => "bob" }],
+    acting: [{}, { "kind" => "server", "user_id" => "ada" }]
   }.freeze
   EXTRA = {
     get: { "accept" => "application/json" },
@@ -121,9 +128,9 @@ class TestRequestUser < LocalRouterTest
     worker.answer(VA::InboundMessage.from({ "session_id" => "sess_1", "request_id" => "req_1", "text" => "hi" }))
 
     request = @router.last(:post, "/v1/agents/sessions/sess_1/responses")
-    assert_equal [{ "accept" => "application/json", "content-type" => "application/json",
-                    "stream-auth-type" => "server", "x-api-key" => "key" }, { "server" => true }],
+    assert_equal [{ "accept" => "application/json", "content-type" => "application/json" }, { "kind" => "server" }],
                  shown(request.headers)
+    assert_equal "key", request.query["api_key"]
     assert_equal({ "text" => "hi", "request_id" => "req_1" }, request.json)
   end
 end

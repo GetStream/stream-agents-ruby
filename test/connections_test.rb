@@ -15,6 +15,11 @@ class TestConnections < LocalRouterTest
                                             authenticate: false).acting_for("bob"))
   end
 
+  def claims_of(request)
+    tok = request.headers["authorization"].to_s.delete_prefix("Bearer ")
+    JSON.parse(tok.split(".")[1].tr("-_", "+/").unpack1("m"))
+  end
+
   def test_a_user_s_connection_names_the_user_as_owner_and_header
     @router.on(:post, CONNECTIONS, status: 201, body: { "id" => "conn_1", "status" => "pending" })
 
@@ -24,8 +29,10 @@ class TestConnections < LocalRouterTest
     request = @router.last(:post, CONNECTIONS)
     assert_equal({ "connector_id" => "linear", "label" => "work",
                    "owner" => { "type" => "user", "user_id" => "alice" } }, request.json)
-    assert_equal "alice", request.headers["x-stream-user-id"]
-    assert_equal "server", request.headers["stream-auth-type"]
+    claims = claims_of(request)
+    assert_equal "alice", claims["user_id"]
+    assert_equal "server", claims["kind"]
+    assert_equal "key", request.query["api_key"]
   end
 
   def test_no_user_is_the_app_s_connection_with_no_header
@@ -36,7 +43,7 @@ class TestConnections < LocalRouterTest
 
     @router.seen(:post, CONNECTIONS).each do |request|
       assert_equal({ "connector_id" => "linear", "owner" => { "type" => "app" } }, request.json)
-      refute request.headers.key?("x-stream-user-id")
+      refute claims_of(request).key?("user_id")
     end
   end
 
@@ -46,29 +53,29 @@ class TestConnections < LocalRouterTest
     client = acting_for_bob
 
     client.connections.create("linear", user_id: "alice")
-    assert_equal "alice", @router.last(:post, CONNECTIONS).headers["x-stream-user-id"]
+    assert_equal "alice", claims_of(@router.last(:post, CONNECTIONS))["user_id"]
     client.connections.create("linear")
-    refute @router.last(:post, CONNECTIONS).headers.key?("x-stream-user-id")
+    refute claims_of(@router.last(:post, CONNECTIONS)).key?("user_id")
     client.connections.get("conn_1")
-    refute @router.last(:get, "#{CONNECTIONS}/conn_1").headers.key?("x-stream-user-id")
+    refute claims_of(@router.last(:get, "#{CONNECTIONS}/conn_1")).key?("user_id")
   end
 
   def test_authorize_without_a_user_on_an_acting_client_names_nobody
     @router.on(:post, "#{CONNECTIONS}/conn_1/authorizations", status: 201, body: {})
     acting_for_bob.connections.authorize("conn_1")
-    refute @router.last(:post, "#{CONNECTIONS}/conn_1/authorizations").headers.key?("x-stream-user-id")
+    refute claims_of(@router.last(:post, "#{CONNECTIONS}/conn_1/authorizations")).key?("user_id")
   end
 
   def test_list_without_a_user_on_an_acting_client_names_nobody
     @router.on(:get, CONNECTIONS, body: { "items" => [], "has_more" => false })
     acting_for_bob.connections.list
-    refute @router.last(:get, CONNECTIONS).headers.key?("x-stream-user-id")
+    refute claims_of(@router.last(:get, CONNECTIONS)).key?("user_id")
   end
 
   def test_delete_without_a_user_on_an_acting_client_names_nobody
     @router.on(:delete, "#{CONNECTIONS}/conn_1", status: 204)
     acting_for_bob.connections.delete("conn_1")
-    refute @router.last(:delete, "#{CONNECTIONS}/conn_1").headers.key?("x-stream-user-id")
+    refute claims_of(@router.last(:delete, "#{CONNECTIONS}/conn_1")).key?("user_id")
   end
 
   def test_create_sends_the_connector_given
@@ -82,15 +89,17 @@ class TestConnections < LocalRouterTest
                 "expires_at" => "2026-11-19T12:00:00Z" }
     @router.on(:post, "#{CONNECTIONS}/conn_1/authorizations", status: 201, body: consent)
 
-    answered = server.connections.authorize("conn_1", return_url: "https://app.example.com/settings", user_id: "alice")
+    answered = server.connections.authorize("conn_1", return_url: "https://app.example.com/settings",
+                                                      email: "alice@example.com", user_id: "alice")
     server.connections.authorize("conn_1")
 
     assert_equal consent, answered
     with_user, app = @router.seen(:post, "#{CONNECTIONS}/conn_1/authorizations")
-    assert_equal({ "return_url" => "https://app.example.com/settings" }, with_user.json)
-    assert_equal "alice", with_user.headers["x-stream-user-id"]
+    assert_equal({ "return_url" => "https://app.example.com/settings", "email" => "alice@example.com" },
+                 with_user.json)
+    assert_equal "alice", claims_of(with_user)["user_id"]
     assert_equal({}, app.json)
-    refute app.headers.key?("x-stream-user-id")
+    refute claims_of(app).key?("user_id")
   end
 
   def test_get_and_delete_name_the_user_only_when_given
@@ -104,9 +113,9 @@ class TestConnections < LocalRouterTest
 
     %i[get delete].each do |method|
       with_user, app = @router.seen(method, "#{CONNECTIONS}/conn_1")
-      assert_equal "alice", with_user.headers["x-stream-user-id"], method
-      refute app.headers.key?("x-stream-user-id"), method
-      assert_equal({}, app.query, method)
+      assert_equal "alice", claims_of(with_user)["user_id"], method
+      refute claims_of(app).key?("user_id"), method
+      assert_equal({ "api_key" => "key" }, app.query, method)
     end
   end
 
@@ -123,10 +132,12 @@ class TestConnections < LocalRouterTest
 
     assert_equal %w[conn_2 conn_1], listed.map { |connection| connection["id"] }
     first, second = @router.seen(:get, CONNECTIONS)
-    assert_equal({ "owner_type" => "user", "connector_id" => "linear", "limit" => "200" }, first.query)
-    assert_equal({ "owner_type" => "user", "connector_id" => "linear", "limit" => "200", "cursor" => "c2" },
+    assert_equal({ "owner_type" => "user", "connector_id" => "linear", "limit" => "200", "api_key" => "key" },
+                 first.query)
+    assert_equal({ "owner_type" => "user", "connector_id" => "linear", "limit" => "200", "cursor" => "c2",
+                   "api_key" => "key" },
                  second.query)
-    assert_equal %w[alice alice], [first, second].map { |request| request.headers["x-stream-user-id"] }
+    assert_equal %w[alice alice], [first, second].map { |request| claims_of(request)["user_id"] }
   end
 
   def test_list_without_a_user_is_the_app_s_and_names_nobody
@@ -134,8 +145,8 @@ class TestConnections < LocalRouterTest
 
     assert_equal [], server.connections.list
     request = @router.last(:get, CONNECTIONS)
-    assert_equal({ "owner_type" => "app", "limit" => "200" }, request.query)
-    refute request.headers.key?("x-stream-user-id")
+    assert_equal({ "owner_type" => "app", "limit" => "200", "api_key" => "key" }, request.query)
+    refute claims_of(request).key?("user_id")
   end
 
   def test_list_stops_on_a_page_that_has_no_more_or_no_cursor
@@ -208,7 +219,8 @@ class TestConnections < LocalRouterTest
     assert_equal 4, sent.size
     sent.each do |request|
       assert_equal "Bearer jean-token", request.headers["authorization"]
-      assert_equal "jwt", request.headers["stream-auth-type"]
+      assert_equal "key", request.query["api_key"]
+      refute request.headers.key?("stream-auth-type")
       refute request.headers.key?("x-stream-user-id")
     end
   end
@@ -221,8 +233,9 @@ class TestConnections < LocalRouterTest
 
     request = @router.last(:post, CONNECTIONS)
     assert_equal({ "type" => "user", "user_id" => "alice" }, request.json["owner"])
-    assert_equal "alice", request.headers["x-stream-user-id"]
-    assert_equal CUSTOMER, request.headers["x-customer-id"]
-    refute request.headers.key?("authorization")
+    claims = claims_of(request)
+    assert_equal "alice", claims["user_id"]
+    assert_equal CUSTOMER, claims["app_id"]
+    assert_equal "server", claims["kind"]
   end
 end

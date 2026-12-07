@@ -422,8 +422,7 @@ Work counts under a team, and so against its limits, three ways. Whichever comes
 and a session is counted under one team at most:
 
 1. The team signed into the token. `Client.new(team: "finance")` signs it, with any
-   `usage_categories:`, into every token it mints, and names them in
-   `X-Stream-Usage-Categories` to a router with no proxy in front of it. A token handed in
+   `usage_categories:`, into every token it mints. A token handed in
    already carries its own, so it cannot be given a team. A session cannot be moved off the
    token's team, so a `team:` naming another is refused with a 400.
 2. `sessions.create(team: "finance")`, from a backend. A device sending a team is refused with
@@ -456,14 +455,14 @@ mine = connections.list(user_id: "alice")
 connections.delete(connection["id"], user_id: "alice")
 ```
 
-Each call takes the user, and the SDK sends it as the owner and in `X-Stream-User-Id`, so the
-two never differ. Another user's connection is not found, the same as one that does not exist.
+Each call takes the user, and the SDK sends it as the owner and signs it into the token as the user the
+call acts for, so the two never differ. Another user's connection is not found, the same as one that does not exist.
 An app's connection is reached by every call, one naming a user included, but `list` with a
 `user_id` lists only that user's. Leave `user_id` out for the app's own connection, which any
 of its agents may be bound to (a client built with its own `user_id:` still sends that one). All of it is server side only.
 
 Any request can name its user the same way: `api.get`, `post`, `put`, `patch`, `delete` and
-`socket` take `user_id:` and send it in `X-Stream-User-Id` with the client's own credential.
+`socket` take `user_id:` and name it in the token, signed with the client's own credential.
 `Backend#acting_for` still works but is deprecated: one client serves every user.
 
 ## The router
