@@ -287,8 +287,11 @@ module GetStream
 
       def validate
         if @authenticate && @api_key.empty?
-          raise ConfigurationError,
-                "a router behind the proxy is reached with a credential; pass api_key or set #{API_KEY_ENV}"
+          if @customer_id.empty? || ENV.fetch(API_KEY_ENV, "").empty?
+            raise ConfigurationError,
+                  "#{API_KEY_ENV} is not set: pass api_key or set the #{API_KEY_ENV} environment variable"
+          end
+          raise ConfigurationError, "#{API_KEY_ENV} is not read when a customer id is set: pass api_key"
         end
         if @api_key.empty? && @customer_id.empty?
           raise ConfigurationError,
@@ -302,7 +305,9 @@ module GetStream
         end
         return unless !@api_key.empty? && @api_secret.empty? && @token.empty?
 
-        raise ConfigurationError, "api_key needs the secret it belongs to, or a token minted with it"
+        raise ConfigurationError,
+              "#{API_SECRET_ENV} is not set: pass api_secret or set the #{API_SECRET_ENV} environment variable, " \
+              "or pass a token minted with api_key"
       end
 
       # The token the proxy is given, which names a user where there is one: the proxy has no
