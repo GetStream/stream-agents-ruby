@@ -2808,7 +2808,7 @@ module GetStream
           required: %w[name description tokens].freeze, open: false
         }.freeze,
         "OfferedTools" => {
-          properties: %w[tokens tools].freeze,
+          properties: %w[tokens tools ungrouped_worker_tools].freeze,
           required: %w[tools tokens].freeze, open: false
         }.freeze,
         "OptOut" => {
