@@ -50,7 +50,8 @@ module GetStream
       # @param approval [String] a question a person answers before each call runs, such as
       #   "Book flight {flight_id}?", where each {name} is an argument filled in from the call.
       #   On a voice call the agent asks it out loud and waits 15 seconds for a yes; in
-      #   writing it goes to the app.
+      #   writing a tool hosted through dispatch runs without asking, so declare a tool that
+      #   must never run unasked there on the session, from the app, with an approval.
       def register(name, description:, parameters: nil, params: nil, executor: nil,
                    display_title: nil, interruptible: false, timeout: nil, approval: nil, &run)
         raise ArgumentError, "#{name} takes params: or parameters:, not both" if params && parameters
