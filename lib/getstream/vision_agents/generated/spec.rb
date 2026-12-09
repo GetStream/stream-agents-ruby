@@ -2655,6 +2655,10 @@ module GetStream
           properties: %w[source text].freeze,
           required: %w[source text].freeze, open: false
         }.freeze,
+        "KnowledgeFileDigest" => {
+          properties: %w[sha256 source].freeze,
+          required: %w[source sha256].freeze, open: false
+        }.freeze,
         "KnowledgePassage" => {
           properties: %w[id source text].freeze,
           required: %w[id source text].freeze, open: false
@@ -3276,11 +3280,11 @@ module GetStream
           required: %w[reason suspended_by].freeze, open: false
         }.freeze,
         "SyncAgentRequest" => {
-          properties: %w[agents base_change calls channels chat_channels check_changes connectors dispatch floor_control greeting guardrail harness hash image instructions keyterms knowledge knowledge_urls left_out_connectors llm mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history role sandbox sandbox_options scheduling search simulations skills sts stt subagent tags tools tts ui_instructions video voice].freeze,
+          properties: %w[agents base_change calls channels chat_channels check_changes connectors dispatch floor_control greeting guardrail harness hash image instructions keyterms knowledge knowledge_files knowledge_urls left_out_connectors llm mcp_servers mode name plugin_events plugins prompt_cache_ttl region resume_history role sandbox sandbox_options scheduling search simulations skills sts stt subagent tags tools tts ui_instructions video voice].freeze,
           required: %w[name hash].freeze, open: false
         }.freeze,
         "SyncAgentResult" => {
-          properties: %w[changes config unchanged warnings].freeze,
+          properties: %w[changes config knowledge_files_to_upload unchanged warnings].freeze,
           required: %w[unchanged config].freeze, open: false
         }.freeze,
         "SyncChange" => {
