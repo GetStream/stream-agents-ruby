@@ -2423,6 +2423,18 @@ module GetStream
           properties: %w[name schema_digest].freeze,
           required: %w[name].freeze, open: false
         }.freeze,
+        "ConnectorUseBinding" => {
+          properties: %w[binding config_name].freeze,
+          required: %w[config_name binding].freeze, open: false
+        }.freeze,
+        "ConnectorUseConnection" => {
+          properties: %w[id].freeze,
+          required: %w[id].freeze, open: false
+        }.freeze,
+        "ConnectorUses" => {
+          properties: %w[bindings connections].freeze,
+          required: %w[connections bindings].freeze, open: false
+        }.freeze,
         "Contact" => {
           properties: %w[attempts attempts_made attempts_total call_id converted created_at id next_attempt_at outcome reason stage time_zone to_number variables zone].freeze,
           required: %w[id to_number variables zone stage attempts_made attempts_total converted created_at].freeze, open: false
@@ -2559,8 +2571,12 @@ module GetStream
           properties: %w[enabled when].freeze,
           required: [].freeze, open: false
         }.freeze,
+        "ErrorContext" => {
+          properties: %w[feature limit uses].freeze,
+          required: [].freeze, open: false
+        }.freeze,
         "ErrorDetail" => {
-          properties: %w[code doc_url limit message type].freeze,
+          properties: %w[code context doc_url exception_fields message type].freeze,
           required: %w[message type code doc_url].freeze, open: false
         }.freeze,
         "ErrorResponse" => {
