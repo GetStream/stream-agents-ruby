@@ -1112,6 +1112,12 @@ module GetStream
           body: nil, body_required: false,
           socket: false, client_accessible: true
         }.freeze,
+        "listSessionMemories" => {
+          method: :get, path: "/v1/agents/sessions/{id}/memories",
+          path_params: %w[id].freeze, query: %w[limit cursor].freeze,
+          body: nil, body_required: false,
+          socket: false, client_accessible: true
+        }.freeze,
         "listSessionTools" => {
           method: :get, path: "/v1/agents/sessions/{id}/tools",
           path_params: %w[id].freeze, query: [].freeze,
@@ -1171,6 +1177,12 @@ module GetStream
           path_params: [].freeze, query: %w[status limit cursor].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
+        }.freeze,
+        "listUserMemories" => {
+          method: :get, path: "/v1/agents/users/{user_id}/memories",
+          path_params: %w[user_id].freeze, query: %w[limit cursor].freeze,
+          body: nil, body_required: false,
+          socket: false, client_accessible: true
         }.freeze,
         "listUserPolicies" => {
           method: :get, path: "/v1/policies/users",
@@ -2775,6 +2787,10 @@ module GetStream
           properties: %w[created_at id name tier].freeze,
           required: %w[id name created_at].freeze, open: false
         }.freeze,
+        "MemoryPage" => {
+          properties: %w[has_more items next_cursor].freeze,
+          required: %w[items has_more].freeze, open: false
+        }.freeze,
         "ModelCallTiming" => {
           properties: %w[duration_ms error_code error_message input_tokens model operation_id output_tokens provider purpose started_at success ttft_ms].freeze,
           required: %w[model provider started_at success].freeze, open: false
@@ -3450,6 +3466,10 @@ module GetStream
         "UseCaseReview" => {
           properties: %w[actor actor_name approved_at created_at from_status id notes submitted_at to_status vendor_payload].freeze,
           required: %w[id actor from_status to_status created_at].freeze, open: false
+        }.freeze,
+        "UserMemory" => {
+          properties: %w[agent_id created_at id session_id text updated_at user_id].freeze,
+          required: %w[id text user_id created_at updated_at].freeze, open: false
         }.freeze,
         "UserPolicy" => {
           properties: %w[effective messages quota resets_at tokens user_id].freeze,
