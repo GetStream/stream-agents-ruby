@@ -2332,7 +2332,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "Connector" => {
-          properties: %w[category channel client created_at custom description id inputs name provider_app redirect_uri revision sandbox schemes scopes setup sources sync_hash tool_sources].freeze,
+          properties: %w[category channel client created_at custom description id identity inputs name owner_email provider_app rate_limit_per redirect_uri refresh_ttl_seconds revision revoke_on_delete sandbox schemes scopes sensitive setup sources sync_hash tool_sources].freeze,
           required: %w[id revision name custom schemes inputs scopes sources client channel created_at].freeze, open: false
         }.freeze,
         "ConnectorAuditCredential" => {
@@ -2416,7 +2416,7 @@ module GetStream
           required: %w[title description].freeze, open: false
         }.freeze,
         "ConnectorSource" => {
-          properties: %w[kind].freeze,
+          properties: %w[kind read_only read_only_tools].freeze,
           required: %w[kind].freeze, open: false
         }.freeze,
         "ConnectorToolGrant" => {
@@ -2496,7 +2496,7 @@ module GetStream
           required: %w[items has_more].freeze, open: false
         }.freeze,
         "CustomConnectorRequest" => {
-          properties: %w[category check_changes client description endpoint http id name schemes scopes sync_hash].freeze,
+          properties: %w[category check_changes client description endpoint http id identity name owner_email rate_limit_per read_only read_only_tools refresh_ttl_seconds revoke_on_delete schemes scopes sensitive sync_hash].freeze,
           required: %w[id name schemes].freeze, open: false
         }.freeze,
         "CustomHTTPAPI" => {
