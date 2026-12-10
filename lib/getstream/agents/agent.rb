@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Where code the agent writes gets run.
     #
     # Code execution never happens on the live speech path: a sandbox is offered to the slower
@@ -19,9 +19,9 @@ module GetStream
     # the call, hearing the caller, answering and speaking) happens in the backend, and what
     # arrives here are the events saying so.
     #
-    #   agent = GetStream::VisionAgents::Agent.new(config: "simple_voice_ai",
-    #                                              cost_tracking: { env: "production" },
-    #                                              memory_filter: { user_id: 123 })
+    #   agent = GetStream::Agents::Agent.new(config: "simple_voice_ai",
+    #                                        cost_tracking: { env: "production" },
+    #                                        memory_filter: { user_id: 123 })
     #   agent.join do
     #     agent.responses.create("greet the user in one short sentence")
     #   end

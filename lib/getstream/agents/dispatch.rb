@@ -1,17 +1,17 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Answers calls and messages the router hands this worker over /v1/dispatch.
     #
-    #   dispatch = GetStream::VisionAgents::Dispatch.new
+    #   dispatch = GetStream::Agents::Dispatch.new
     #   dispatch.wait_for_call do |call|
-    #     GetStream::VisionAgents::Agent.new(config: "support").join(call)
+    #     GetStream::Agents::Agent.new(config: "support").join(call)
     #   end
     #   dispatch.wait_for_message do |message|
     #     next dispatch.answer(message) unless message.session_id.empty?
     #
-    #     dispatch.get_or_create_agent(message) { GetStream::VisionAgents::Agent.new(config: "support") }
+    #     dispatch.get_or_create_agent(message) { GetStream::Agents::Agent.new(config: "support") }
     #             .reply(message)
     #   end
     #   dispatch.host(client) # a Client whose tools are registered

@@ -1,4 +1,4 @@
-# getstream-vision-agents
+# stream-agents
 
 The server-side Ruby client for the Stream acceleration backend: agents, calls, dispatch,
 folder sync and the router, from a process you run.
@@ -8,7 +8,7 @@ answers and speaks. What arrives here are the events saying so, and what stays h
 function calling, because the functions are here.
 
 ```ruby
-gem "getstream-vision-agents"
+gem "stream-agents"
 ```
 
 Ruby 3.3 or newer. Two runtime dependencies: `getstream-ruby`, Stream's own server-side gem,
@@ -17,9 +17,9 @@ for Stream calls of your own, and `websocket-driver` for the sockets.
 ## An agent on a call
 
 ```ruby
-require "getstream/vision_agents"
+require "getstream/agents"
 
-agent = GetStream::VisionAgents::Agent.new(
+agent = GetStream::Agents::Agent.new(
   config: "support",
   cost_tracking: { env: "production", team: "voice" },
   memory_filter: { user_id: current_user.id, plan: "pro" },
@@ -100,7 +100,7 @@ A running session can be given tools of its own and have them taken back. The ag
 left as they are, and no other session gets these:
 
 ```ruby
-extra = GetStream::VisionAgents::Tools.new
+extra = GetStream::Agents::Tools.new
 extra.register("reserve_table", description: "Reserve a table",
                parameters: { type: "object", properties: { table: { type: "string" } }, required: ["table"] }) do |args|
   tables.reserve(args["table"])
@@ -125,7 +125,7 @@ running here until the name is changed again.
 | `api_key` + `api_secret` | a process you run |
 
 ```ruby
-api = GetStream::VisionAgents::Client.new
+api = GetStream::Agents::Client.new
 agent = api.agent("support", cost_tracking: { env: "production" })
 ```
 
@@ -156,16 +156,16 @@ The worker connects out and the router pushes calls and messages down the socket
 you run has to be publicly reachable.
 
 ```ruby
-dispatch = GetStream::VisionAgents::Dispatch.new(capacity: 4)
+dispatch = GetStream::Agents::Dispatch.new(capacity: 4)
 
 dispatch.wait_for_call do |call|
-  GetStream::VisionAgents::Agent.new(config: "support").join(call)
+  GetStream::Agents::Agent.new(config: "support").join(call)
 end
 
 dispatch.wait_for_message do |message|
   next dispatch.answer(message) unless message.session_id.empty?
 
-  dispatch.get_or_create_agent(message) { GetStream::VisionAgents::Agent.new(config: "support") }
+  dispatch.get_or_create_agent(message) { GetStream::Agents::Agent.new(config: "support") }
           .reply(message)
 end
 
@@ -190,7 +190,7 @@ session, whoever opened it, such as a conversation started from a browser. The r
 tool to a session only where a tool group of its agent's agent.yaml names it:
 
 ```ruby
-client = GetStream::VisionAgents::Client.new
+client = GetStream::Agents::Client.new
 client.tools.register("lookup_order", description: "An order by id", timeout: 30,
                       parameters: { type: "object", properties: { id: { type: "string" } } }) do |args|
   orders.find(args["id"])
@@ -247,7 +247,7 @@ agents/jean/
 ```
 
 ```ruby
-agent = GetStream::VisionAgents::Agent.new(folder: "agents/jean")
+agent = GetStream::Agents::Agent.new(folder: "agents/jean")
 agent.sync
 agent.join { ... }
 ```
@@ -388,11 +388,11 @@ api.claim_guest_user(guest["id"], "user-42")     # once they sign up
 
 A backend caps what the organization, its apps, keys, end users, teams and usage categories may
 spend in each day, week, two weeks or month. An amount is dollars, exactly: an Integer, a String
-such as `"12.50"`, a `Rational` or a `GetStream::VisionAgents::USD`, never a Float. The router
+such as `"12.50"`, a `Rational` or a `GetStream::Agents::USD`, never a Float. The router
 counts in millionths of a dollar, and so does `USD`.
 
 ```ruby
-api = GetStream::VisionAgents::Client.new
+api = GetStream::Agents::Client.new
 limits = api.spend_limits
 limits.create(:organization, interval: :monthly, amount: 20_000)
 
@@ -411,11 +411,11 @@ limits.create(:user, app_id: "1234", user_id: "user-42", interval: :daily, amoun
 api.teams.set_limit("finance", interval: :monthly, amount: 8_000)
 
 api.agent("support").sessions.create(team: "finance")
-finance = GetStream::VisionAgents::Client.new(team: "finance")
+finance = GetStream::Agents::Client.new(team: "finance")
 
 limits.reset(:user, app_id: "1234", user_id: "user-42", intervals: [:weekly], reason: "refunded a failed run")
 
-amount = GetStream::VisionAgents.usd("12.50") # from a form or a config file
+amount = GetStream::Agents.usd("12.50") # from a form or a config file
 ```
 
 Work counts under a team, and so against its limits, three ways. Whichever comes first wins,
@@ -430,7 +430,7 @@ and a session is counted under one team at most:
 3. The agent's tag: `tags: team: finance` in its `agent.yaml` counts that agent's sessions under
    the team. A tag that is no team name is refused when the agent is synced.
 
-Answers are the router's JSON, in micros: `GetStream::VisionAgents::USD.micros(limit["limit_micros"])`
+Answers are the router's JSON, in micros: `GetStream::Agents::USD.micros(limit["limit_micros"])`
 prints as `$20000.00`. `usage` reads what a subject spent against its limits, and `grant` gives
 it a one-time amount past them. Work a limit refuses raises `RouterError` with status 402 and
 code `spend_limit_reached`, or 429 `user_limit_reached` for one end user's. All of it is server
@@ -481,7 +481,7 @@ tts:
 ```
 
 ```ruby
-GetStream::VisionAgents::Router.sync("routers", client: api)
+GetStream::Agents::Router.sync("routers", client: api)
 router = api.router("healthcare", tags: { env: "production" })
 
 router.stt.realtime do |stt|
@@ -493,7 +493,7 @@ router.llm.realtime { |llm| llm.respond("Say hi") { |delta| print delta } }
 
 router.stt.recording("https://example.com/call.mp3", diarize: true)
 router.search("perioperative antibiotic guidance", results: 5)
-router.configure_stt(target: "en-low-latency", keyterms: ["Vision Agents"])
+router.configure_stt(target: "en-low-latency", keyterms: ["Stream Agents"])
 ```
 
 `realtime` takes only per-call overrides such as `diarize:`, `keyterms:` or `voice:`. Options
@@ -510,13 +510,13 @@ docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
 
 `rake` checks the generated table is current, then runs the unit tests against a real HTTP
 and websocket server on a local port. `script/generate` regenerates
-`lib/getstream/vision_agents/generated/spec.rb` after the spec moves.
+`lib/getstream/agents/generated/spec.rb` after the spec moves.
 
 The live suite is opt-in and talks to a running router:
 
 ```bash
 docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
-  -e VISION_AGENTS_URL=http://host.docker.internal:8091 ruby:4.0 sh -c "bundle install && bundle exec rake live"
+  -e STREAM_AGENTS_URL=http://host.docker.internal:8091 ruby:4.0 sh -c "bundle install && bundle exec rake live"
 ```
 
 It holds real conversations, so it spends the deployment's token allowance.

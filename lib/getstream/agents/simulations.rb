@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Conversations to put an agent through, and something that has to be true at the end of
     # each.
     #

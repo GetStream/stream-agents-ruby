@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Raised by ToolCallContext#disallow_interruptions when the call had already been stopped, so the
     # write it guards never starts.
     class CallNotHeldError < Error; end

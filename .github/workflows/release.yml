@@ -71,7 +71,7 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           {
-            echo "### getstream-vision-agents $version$([ "$DRY_RUN" = true ] && echo ' (dry run)')"
+            echo "### stream-agents $version$([ "$DRY_RUN" = true ] && echo ' (dry run)')"
             echo "Last release: ${last:-none}. Changes since then:"
             echo '```'
             git log --oneline --no-merges "${last:+v$last..}HEAD"
@@ -93,9 +93,9 @@ jobs:
 
       - name: Build
         run: |
-          sed -i -E "s/VERSION = \".*\"/VERSION = \"$VERSION\"/" lib/getstream/vision_agents/version.rb
-          gem build getstream-vision-agents.gemspec --strict -o "$RUNNER_TEMP/getstream-vision-agents.gem"
-          built=$(gem specification "$RUNNER_TEMP/getstream-vision-agents.gem" version | sed -n 's/^version: //p')
+          sed -i -E "s/VERSION = \".*\"/VERSION = \"$VERSION\"/" lib/getstream/agents/version.rb
+          gem build stream-agents.gemspec --strict -o "$RUNNER_TEMP/stream-agents.gem"
+          built=$(gem specification "$RUNNER_TEMP/stream-agents.gem" version | sed -n 's/^version: //p')
           [ "$built" = "$VERSION" ] || { echo "::error::built $built, not $VERSION"; exit 1; }
 
       - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
@@ -103,7 +103,7 @@ jobs:
 
       - name: Push
         if: ${{ !inputs.dry_run }}
-        run: gem push "$RUNNER_TEMP/getstream-vision-agents.gem"
+        run: gem push "$RUNNER_TEMP/stream-agents.gem"
 
       # After the push, so a failed push leaves no tag behind for the next bump to skip past.
       - name: Tag

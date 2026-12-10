@@ -3,10 +3,10 @@
 require "fileutils"
 require "minitest/autorun"
 require "tmpdir"
-require "getstream/vision_agents"
+require "getstream/agents"
 require_relative "support/local_router"
 
-VA = GetStream::VisionAgents
+VA = GetStream::Agents
 
 # A test against a LocalRouter, torn down afterwards. Nothing here reads the environment:
 # every client is built from the router's url and a customer id.

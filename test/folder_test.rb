@@ -214,7 +214,7 @@ class TestFolder < Minitest::Test
   end
 
   def test_the_declaration_says_what_the_agent_is_called_and_runs_on
-    write("agent.yaml", "name: receptionist\nllm: openai/gpt-5.6\nsts: \"\"\nkeyterms: [Vision Agents]\n" \
+    write("agent.yaml", "name: receptionist\nllm: openai/gpt-5.6\nsts: \"\"\nkeyterms: [Stream Agents]\n" \
                         "video:\n  source: camera\ngreeting:\n  text: Hello\n  mode: exact\nharness: default\n")
 
     folder = VA::Folder.load(@root)
@@ -223,13 +223,13 @@ class TestFolder < Minitest::Test
     assert_equal "openai/gpt-5.6", folder.settings["llm"]
     assert_equal({ "text" => "Hello", "mode" => "exact" }, folder.settings["greeting"])
     assert_equal "default", folder.settings["harness"]
-    assert_equal ["Vision Agents"], folder.settings["keyterms"]
+    assert_equal ["Stream Agents"], folder.settings["keyterms"]
     assert_equal "", folder.settings["sts"]
     assert_equal({ "source" => "camera", "max_frames" => 1 }, folder.settings["video"])
   end
 
   def test_a_declaration_key_nobody_knows_is_refused
-    ["name: jean\nlmm: openai/gpt-5.6\n", "video:\n  max_frames: 9\n", "keyterms: Vision Agents\n",
+    ["name: jean\nlmm: openai/gpt-5.6\n", "video:\n  max_frames: 9\n", "keyterms: Stream Agents\n",
      "dispatch:\n  sms: enabled\n", "speed: 1.1\n", "thinking_llm: llm-thinking\n", "agent_plugins: [linear]\n",
      "user_plugins: [linear]\n", "plugin_events: [linear]\n", "progressive_tools: true\n", "greeting: Hello\n",
      "greeting:\n  text: Hello\n  tone: warm\n", "sandbox_options:\n  memory: 4\n",

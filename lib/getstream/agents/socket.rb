@@ -7,7 +7,7 @@ require "uri"
 require "websocket/driver"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # One of the router's sockets: the session events, dispatch, or a modality stream.
     #
     # websocket-driver speaks the protocol; the TCP and TLS connection, the reader thread and

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # The customer's spend limits: on the organization, its apps, keys, end users, teams and
     # usage categories. Server side only: the router refuses a user's token, 403
     # server_side_only.
@@ -9,7 +9,7 @@ module GetStream
     # Every limit here is the customer's own. Stream's spend limit for the organization is
     # never among them, and nothing here lifts it.
     #
-    # Amounts are anything GetStream::VisionAgents.usd takes: an Integer of dollars, a String
+    # Amounts are anything GetStream::Agents.usd takes: an Integer of dollars, a String
     # such as "12.50", a Rational or a USD. Answers are the router's JSON, in micros:
     # USD.micros(limit["limit_micros"]) reads one back.
     #

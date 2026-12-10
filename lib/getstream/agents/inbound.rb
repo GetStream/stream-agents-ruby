@@ -3,7 +3,7 @@
 require "time"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # A call that arrived, as the router hands it to a worker.
     #
     # The caller is already in the Stream call, which is named for the session to open:
