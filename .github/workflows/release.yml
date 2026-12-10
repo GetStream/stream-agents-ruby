@@ -1,0 +1,115 @@
+name: Release
+
+# Run by hand from the Actions tab, with "Use workflow from" set to main. It raises the last v*
+# version by the chosen part, or takes the exact version typed in, tests and builds that copy,
+# pushes it to rubygems.org through trusted publishing, then tags the commit v<version>. The
+# version in version.rb is not maintained: the one released is written into the gem that is
+# built and nothing is committed back.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Part of the last version to raise
+        type: choice
+        options: [ patch, minor, major ]
+        default: patch
+      version:
+        description: Exact version to release instead, such as 0.2.0
+        type: string
+        default: ''
+      dry_run:
+        description: Work out the version, test and build, without publishing or tagging
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: { group: github-public-amd64 }
+    # The registry's trusted publisher accepts only a token minted in this environment. The job
+    # `if` above lets only a run from `main` enter it; the environment has no reviewer gate.
+    environment: registry-publish
+    permissions:
+      contents: write   # push the release tag
+      id-token: write   # RubyGems trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Every v* tag, for the last version.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out the version
+        env:
+          BUMP: ${{ inputs.bump }}
+          OVERRIDE: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          last=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+          if [ -n "$OVERRIDE" ]; then
+            version=$OVERRIDE
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::$version is not X.Y.Z or X.Y.Z-suffix"; exit 1
+            fi
+          else
+            IFS=. read -r major minor patch <<< "${last:-0.0.0}"
+            case "$BUMP" in
+              major) version="$((major + 1)).0.0" ;;
+              minor) version="$major.$((minor + 1)).0" ;;
+              patch) version="$major.$minor.$((patch + 1))" ;;
+            esac
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version already exists"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          {
+            echo "### getstream-vision-agents $version$([ "$DRY_RUN" = true ] && echo ' (dry run)')"
+            echo "Last release: ${last:-none}. Changes since then:"
+            echo '```'
+            git log --oneline --no-merges "${last:+v$last..}HEAD"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # No dependency cache in a job that holds an OIDC token: a cache poisoned by another
+      # run would hand that token to whatever it planted.
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+        with:
+          ruby-version: '3.3'
+
+      - name: Install
+        run: bundle install
+
+      # The default task checks the generated spec table against the spec, then runs the tests.
+      - name: Check and test
+        run: bundle exec rake
+
+      - name: Build
+        run: |
+          sed -i -E "s/VERSION = \".*\"/VERSION = \"$VERSION\"/" lib/getstream/vision_agents/version.rb
+          gem build getstream-vision-agents.gemspec --strict -o "$RUNNER_TEMP/getstream-vision-agents.gem"
+          built=$(gem specification "$RUNNER_TEMP/getstream-vision-agents.gem" version | sed -n 's/^version: //p')
+          [ "$built" = "$VERSION" ] || { echo "::error::built $built, not $VERSION"; exit 1; }
+
+      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
+        if: ${{ !inputs.dry_run }}
+
+      - name: Push
+        if: ${{ !inputs.dry_run }}
+        run: gem push "$RUNNER_TEMP/getstream-vision-agents.gem"
+
+      # After the push, so a failed push leaves no tag behind for the next bump to skip past.
+      - name: Tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag "v$VERSION" "$GITHUB_SHA"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "v$VERSION"

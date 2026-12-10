@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Writes lib/getstream/vision_agents/generated/spec.rb from acceleration/api/openapi.yaml.
+# Writes lib/getstream/vision_agents/generated/spec.rb from api/openapi.yaml.
 #
 #   script/generate           regenerate
 #   script/generate --check   fail if the committed file is not what the spec gives
@@ -14,7 +14,7 @@ require "fileutils"
 require "psych"
 
 ROOT = File.expand_path("..", __dir__)
-SPEC = File.expand_path("../../acceleration/api/openapi.yaml", ROOT)
+SPEC = File.join(ROOT, "api/openapi.yaml")
 OUTPUT = File.join(ROOT, "lib/getstream/vision_agents/generated/spec.rb")
 METHODS = %w[get post put patch delete].freeze
 

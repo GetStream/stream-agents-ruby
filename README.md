@@ -143,7 +143,7 @@ same proxy passes `authenticate: true` or sets `STREAM_ACCELERATION_AUTHENTICATE
 Every resource method (`api.agent`, `api.router`, `api.simulations`, `api.memories`,
 `api.spend_limits`, `api.teams`) is built
 on one method per HTTP verb, which looks the path up in a table generated from
-`acceleration/api/openapi.yaml`, so a path, query parameter or body key the spec does not
+`api/openapi.yaml`, a copy of the router's spec, so a path, query parameter or body key the spec does not
 have is refused before anything is sent. Answers are the router's JSON as string-keyed
 hashes. A failure raises `RouterError` with the status, the operation id and what the router
 said; status 0 means the request never arrived. Its `type`, `code` and `doc_url` are the
@@ -504,7 +504,7 @@ are checked against the spec's option blocks, so a misspelt one is refused here.
 Build and test in the official Ruby image, with the gems in a named volume:
 
 ```bash
-docker run --rm -v "$PWD/../..:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo/sdks/ruby \
+docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
   ruby:4.0 sh -c "bundle install && bundle exec rake"
 ```
 
@@ -515,7 +515,7 @@ and websocket server on a local port. `script/generate` regenerates
 The live suite is opt-in and talks to a running router:
 
 ```bash
-docker run --rm -v "$PWD/../..:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo/sdks/ruby \
+docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
   -e VISION_AGENTS_URL=http://host.docker.internal:8091 ruby:4.0 sh -c "bundle install && bundle exec rake live"
 ```
 

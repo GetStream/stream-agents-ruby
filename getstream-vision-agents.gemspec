@@ -10,14 +10,13 @@ Gem::Specification.new do |spec|
   spec.summary = "Server-side Ruby SDK for Stream's Vision Agents acceleration backend"
   spec.description = "Configure agents, open sessions, answer inbound calls and messages, " \
                      "place outbound calls and sync agent folders against the Vision Agents backend."
-  spec.homepage = "https://github.com/GetStream/Vision-Agents"
-  spec.license = "MIT"
+  spec.homepage = "https://github.com/GetStream/stream-agents-ruby"
+  spec.license = "Apache-2.0"
   spec.required_ruby_version = ">= 3.3"
 
   spec.metadata = {
     "homepage_uri" => spec.homepage,
-    "source_code_uri" => "https://github.com/GetStream/Vision-Agents/tree/main/sdks/ruby",
-    "bug_tracker_uri" => "https://github.com/GetStream/Vision-Agents/issues",
+    "bug_tracker_uri" => "https://github.com/GetStream/stream-agents-ruby/issues",
     "rubygems_mfa_required" => "true"
   }
 
