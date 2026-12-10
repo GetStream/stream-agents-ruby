@@ -5,7 +5,7 @@ require "securerandom"
 require "uri"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # The Stream call an agent is asked to join.
     #
     # The acceleration backend joins a call that already exists, so what is needed here is

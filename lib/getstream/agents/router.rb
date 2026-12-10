@@ -5,10 +5,10 @@ require "psych"
 require "securerandom"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Everything the acceleration backend routes, configured once.
     #
-    #   api = GetStream::VisionAgents::Client.new
+    #   api = GetStream::Agents::Client.new
     #   router = api.router("healthcare")   # the config holds the targets
     #   router.stt.realtime(diarize: true) do |stt|
     #     stt.send_audio(pcm)

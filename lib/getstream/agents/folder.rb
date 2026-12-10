@@ -6,7 +6,7 @@ require "psych"
 require "time"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # A kind of work worth handing to the slower model.
     #
     # There is nothing behind a skill but a better model and more time. What it declares is

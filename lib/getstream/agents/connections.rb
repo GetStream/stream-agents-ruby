@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # The accounts the app and its users hold at connectors, such as a user's Linear: what an
     # agent's tools reach that account through. Server side only: the router refuses a user's
     # token, and a client holding one is refused naming a user before anything is sent.

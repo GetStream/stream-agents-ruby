@@ -1,7 +1,7 @@
 # AGENTS.md
 
-The Ruby SDK for Stream's agents backend, gem `getstream-vision-agents`, module
-`GetStream::VisionAgents`. The router and its API live in
+The Ruby SDK for Stream's agents backend, gem `stream-agents`, module
+`GetStream::Agents`. The router and its API live in
 [GetStream/Agents](https://github.com/GetStream/Agents).
 
 Before you change the SDK, read the `sdk-ruby` skill (`.claude/skills/sdk-ruby/SKILL.md`): the
@@ -21,7 +21,7 @@ docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo rub
 ## The spec
 
 `api/openapi.yaml` is a copy of `acceleration/api/openapi.yaml` in GetStream/Agents. Never edit
-it by hand, and never edit `lib/getstream/vision_agents/generated/spec.rb`. Copy the router's
+it by hand, and never edit `lib/getstream/agents/generated/spec.rb`. Copy the router's
 file, regenerate, and commit both.
 
 ## Testing

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Somebody on the call, as the backend reports them.
     Participant = Data.define(:id, :user_id, :name) do
       def self.from(frame)

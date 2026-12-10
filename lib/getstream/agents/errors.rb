@@ -3,7 +3,7 @@
 require "json"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Everything this gem raises on purpose.
     class Error < StandardError; end
 

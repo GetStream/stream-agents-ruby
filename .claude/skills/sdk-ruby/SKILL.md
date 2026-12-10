@@ -15,14 +15,15 @@ official `ruby:4.0` image. Never install gems on the host.
 
 ## The gem
 
-One gem, `getstream-vision-agents`, `require "getstream/vision_agents"`, module
-`GetStream::VisionAgents`. Stream's own gems are `getstream-ruby` (`GetStreamRuby::Client`,
+One gem, `stream-agents`, `require "getstream/agents"`, module `GetStream::Agents`. The gem
+was `getstream-vision-agents` (module `GetStream::VisionAgents`) up to its last published
+version. Stream's own gems are `getstream-ruby` (`GetStreamRuby::Client`,
 generated code under `GetStream::`), `stream-chat-ruby` (maintenance mode) and `stream-ruby`;
 the name sits beside the current one without claiming its namespace.
-`lib/getstream-vision-agents.rb` exists only so `Bundler.require` finds it.
+`lib/stream-agents.rb` exists only so `Bundler.require` finds it.
 
 ```
-lib/getstream/vision_agents.rb     requires everything, in order
+lib/getstream/agents.rb            requires everything, in order
   generated/spec.rb                OPERATIONS and SCHEMAS, from the spec. Never edit
   backend.rb client.rb             who is calling; one method per HTTP verb
   socket.rb                        TCP/TLS + websocket-driver, one reader thread
@@ -59,7 +60,7 @@ What is not a dependency, and why:
 
 `script/generate` reads `api/openapi.yaml`, a copy of `acceleration/api/openapi.yaml` in
 GetStream/Agents, and writes
-`lib/getstream/vision_agents/generated/spec.rb`: every operation's method, path, path and
+`lib/getstream/agents/generated/spec.rb`: every operation's method, path, path and
 query parameters, body schema, whether it is a socket, and every object schema's property
 names. `Client#get/post/put/patch/delete(template, path:, query:, body:)` look the template up
 there, so a path, query key or body key the spec lacks is refused before a request is made,
@@ -158,15 +159,15 @@ is pointed at the same server with `base_url:`, so creating a call is tested too
 
 Wait with a deadline (`eventually`, `receive(timeout:)`), never a bare `sleep` guess.
 
-The live suite, `test/live`, runs with `rake live` and skips unless `VISION_AGENTS_URL` is
-set (customer `VISION_AGENTS_CUSTOMER_ID`, default `examples`). From Docker the local router
+The live suite, `test/live`, runs with `rake live` and skips unless `STREAM_AGENTS_URL` is
+set (customer `STREAM_AGENTS_CUSTOMER_ID`, default `examples`). From Docker the local router
 is `http://host.docker.internal:8091`. It holds real conversations and spends tokens.
 
 ```bash
 docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo ruby:4.0 \
   sh -c "bundle install && bundle exec rake"
 docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
-  -e VISION_AGENTS_URL=http://host.docker.internal:8091 ruby:4.0 sh -c "bundle install && bundle exec rake live"
+  -e STREAM_AGENTS_URL=http://host.docker.internal:8091 ruby:4.0 sh -c "bundle install && bundle exec rake live"
 ```
 
 Run from the repo root. The full image, not `-slim`: `websocket-driver` has a C extension.

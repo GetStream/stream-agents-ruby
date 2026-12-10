@@ -5,7 +5,7 @@ require "openssl"
 require "uri"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # Where the acceleration router is, and who is calling it.
     #
     # There are three ways to say who that is, and which one a deployment takes is a property

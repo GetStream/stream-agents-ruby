@@ -3,7 +3,7 @@
 require "securerandom"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # The things one or more turns were made of, in the order they happened.
     #
     # Read rather than watched: this is what the backend wrote down, so it reads the same

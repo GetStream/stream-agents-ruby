@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # An agent's knowledge base, as somewhere to put more of it.
     #
     # The namespace is the agent's own name, which is where the knowledge in a synced folder

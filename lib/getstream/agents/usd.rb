@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
 module GetStream
-  module VisionAgents
+  module Agents
     # An amount of dollars, held exactly as the millionths of a dollar the router counts in.
     #
-    #   GetStream::VisionAgents.usd(20_000)   # $20000.00
-    #   GetStream::VisionAgents.usd("12.50")  # from a form or a config file
-    #   GetStream::VisionAgents::USD.micros(limit["limit_micros"])
+    #   GetStream::Agents.usd(20_000)   # $20000.00
+    #   GetStream::Agents.usd("12.50")  # from a form or a config file
+    #   GetStream::Agents::USD.micros(limit["limit_micros"])
     class USD
       include Comparable
 

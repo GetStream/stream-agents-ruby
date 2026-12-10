@@ -3,7 +3,7 @@
 require "json"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # The caller's own functions, which the model is offered and this process runs.
     #
     #   agent.tools.register("get_weather", description: "Weather for a city",

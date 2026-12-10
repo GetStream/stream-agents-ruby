@@ -7,14 +7,14 @@ require "time"
 require "uri"
 
 module GetStream
-  module VisionAgents
+  module Agents
     # The router held once: where it is, who is calling it, and every endpoint it has.
     #
     # One method per HTTP method rather than one per endpoint. The path is the spec's own
     # template, and it is looked up in the table generated from the spec, so a path, a query
     # parameter or a body key the spec does not have is refused before anything is sent.
     #
-    #   api = GetStream::VisionAgents::Client.new(customer_id: "examples")
+    #   api = GetStream::Agents::Client.new(customer_id: "examples")
     #   api.get("/v1/agents/configs", query: { name: "docs" })
     #   api.get("/v1/agents/sessions/{id}", path: { id: "sess_1" })
     #
@@ -163,7 +163,7 @@ module GetStream
       # every minute that saw calls, how many it has handled, their average and p99 time, and
       # how many failed.
       #
-      #   client = GetStream::VisionAgents::Client.new
+      #   client = GetStream::Agents::Client.new
       #   client.tools.register("lookup_order", description: "An order by id") { |args| orders.find(args["id"]) }
       #   client.run_dispatch
       #
