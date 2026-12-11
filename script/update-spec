@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the router spec of a GetStream/Agents tag (accelerate-vX.Y.Z) to api/openapi.yaml.
-# Writes the tag and its commit to .spec-version. Regenerates the spec table from api/openapi.yaml.
+# Writes the tag and its commit to .spec-version. Regenerates the spec table from that spec.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -23,6 +23,5 @@ if [ -z "$commit" ]; then
   exit 1
 fi
 
-curl -fsSL -o api/openapi.yaml "https://raw.githubusercontent.com/GetStream/Agents/$commit/acceleration/api/openapi.yaml"
+ruby script/generate "https://raw.githubusercontent.com/GetStream/Agents/$commit/acceleration/api/openapi.yaml"
 printf 'tag %s\ncommit %s\n' "$tag" "$commit" >.spec-version
-ruby script/generate api/openapi.yaml
