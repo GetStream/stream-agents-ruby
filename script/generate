@@ -1,106 +1,222 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Writes lib/getstream/agents/generated/spec.rb from api/openapi.yaml.
+# Writes lib/getstream/agents/generated/spec.rb from an OpenAPI spec.
 #
-#   script/generate           regenerate
-#   script/generate --check   fail if the committed file is not what the spec gives
+#   script/generate                       fetch latest GetStream/Agents main spec, update api/openapi.yaml, regenerate
+#   script/generate <url-or-path>         fetch an HTTP(S) URL or read a local file, update api/openapi.yaml, regenerate
+#   script/generate --check [url-or-path] fail if lib/getstream/agents/generated/spec.rb is out of date (defaults to api/openapi.yaml, offline)
 #
 # What is generated is a table, not a client: every operation's method, path, parameters and
 # body schema, and every schema's property names. Client#get and friends look a path up in it,
 # so a misspelt path, query parameter or body key is refused before a request is made.
 
 require "fileutils"
+require "net/http"
 require "psych"
+require "uri"
 
-ROOT = File.expand_path("..", __dir__)
-SPEC = File.join(ROOT, "api/openapi.yaml")
-OUTPUT = File.join(ROOT, "lib/getstream/agents/generated/spec.rb")
-METHODS = %w[get post put patch delete].freeze
+module StreamAgentsSpecGenerator
+  DEFAULT_URL = "https://raw.githubusercontent.com/GetStream/Agents/main/acceleration/api/openapi.yaml"
+  METHODS = %w[get post put patch delete].freeze
+  MAX_REDIRECTS = 5
 
-spec = Psych.safe_load(File.read(SPEC), aliases: false)
-parameters = spec.dig("components", "parameters") || {}
-schemas = spec.dig("components", "schemas") || {}
+  module_function
 
-def ref_name(node)
-  node.is_a?(Hash) && node["$ref"] ? node["$ref"].split("/").last : nil
-end
+  def http_source?(source)
+    source.start_with?("http://", "https://")
+  end
 
-operations = []
-spec.fetch("paths").each do |path, item|
-  shared = item["parameters"] || []
-  METHODS.each do |method|
-    operation = item[method] or next
-    declared = (shared + (operation["parameters"] || [])).map do |parameter|
-      name = ref_name(parameter)
-      name ? parameters.fetch(name) : parameter
+  def uri_scheme?(source)
+    source.match?(/\A[A-Za-z][A-Za-z0-9+.-]*:\/\//)
+  end
+
+  def fetch_url(url, redirects_left = MAX_REDIRECTS)
+    uri = URI.parse(url)
+    raise "unsupported URL scheme: #{url}" unless uri.is_a?(URI::HTTP)
+
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    http.open_timeout = 15
+    http.read_timeout = 30
+
+    request = Net::HTTP::Get.new(uri.request_uri)
+    request["User-Agent"] = "stream-agents-ruby-generator"
+    response = http.request(request)
+
+    case response
+    when Net::HTTPSuccess
+      response.body
+    when Net::HTTPRedirection
+      raise "too many redirects fetching #{url}" if redirects_left <= 0
+
+      location = response["location"]
+      raise "redirect missing Location header for #{url}" if location.nil? || location.empty?
+
+      next_url = URI.join(uri, location).to_s
+      fetch_url(next_url, redirects_left - 1)
+    else
+      raise "failed to fetch #{url}: HTTP #{response.code} #{response.message}"
     end
-    body = operation.dig("requestBody", "content", "application/json", "schema")
-    operations << {
-      id: operation.fetch("operationId"),
-      method: method,
-      path: path,
-      path_params: declared.select { |p| p["in"] == "path" }.map { |p| p["name"] },
-      query: declared.select { |p| p["in"] == "query" }.map { |p| p["name"] },
-      body: body ? ref_name(body) || "" : nil,
-      body_required: operation.dig("requestBody", "required") == true,
-      socket: operation.fetch("responses", {}).key?("101"),
-      client_accessible: operation["x-client-accessible"] == true
-    }
+  end
+
+  def load_raw_spec(source)
+    if http_source?(source)
+      fetch_url(source)
+    elsif uri_scheme?(source)
+      raise "unsupported source scheme (expected http://, https://, or a local file path): #{source}"
+    else
+      raise "spec file not found: #{source}" unless File.file?(source)
+
+      File.read(source)
+    end
+  end
+
+  def parse_spec(raw, source)
+    spec = Psych.safe_load(raw, aliases: false)
+    unless spec.is_a?(Hash) && spec["paths"].is_a?(Hash) && spec.dig("components", "schemas").is_a?(Hash)
+      raise "invalid OpenAPI spec from #{source}: expected paths and components.schemas"
+    end
+
+    spec
+  end
+
+  def ref_name(node)
+    node.is_a?(Hash) && node["$ref"] ? node["$ref"].split("/").last : nil
+  end
+
+  def words(list)
+    list.empty? ? "[].freeze" : "%w[#{list.join(" ")}].freeze"
+  end
+
+  def render(spec)
+    parameters = spec.dig("components", "parameters") || {}
+    schemas = spec.dig("components", "schemas") || {}
+
+    operations = []
+    spec.fetch("paths").each do |path, item|
+      shared = item["parameters"] || []
+      METHODS.each do |method|
+        operation = item[method] or next
+        declared = (shared + (operation["parameters"] || [])).map do |parameter|
+          name = ref_name(parameter)
+          name ? parameters.fetch(name) : parameter
+        end
+        body = operation.dig("requestBody", "content", "application/json", "schema")
+        operations << {
+          id: operation.fetch("operationId"),
+          method: method,
+          path: path,
+          path_params: declared.select { |p| p["in"] == "path" }.map { |p| p["name"] },
+          query: declared.select { |p| p["in"] == "query" }.map { |p| p["name"] },
+          body: body ? ref_name(body) || "" : nil,
+          body_required: operation.dig("requestBody", "required") == true,
+          socket: operation.fetch("responses", {}).key?("101"),
+          client_accessible: operation["x-client-accessible"] == true
+        }
+      end
+    end
+
+    lines = []
+    lines << "# frozen_string_literal: true"
+    lines << ""
+    lines << "# Code generated by script/generate from acceleration/api/openapi.yaml. DO NOT EDIT."
+    lines << ""
+    lines << "module GetStream"
+    lines << "  module Agents"
+    lines << "    module Generated"
+    lines << "      SPEC_VERSION = #{spec.dig("info", "version").to_s.inspect}"
+    lines << ""
+    lines << "      OPERATIONS = {"
+    operations.sort_by { |op| op[:id] }.each do |op|
+      lines << "        #{op[:id].inspect} => {"
+      lines << "          method: :#{op[:method]}, path: #{op[:path].inspect},"
+      lines << "          path_params: #{words(op[:path_params])}, query: #{words(op[:query])},"
+      lines << "          body: #{op[:body].inspect}, body_required: #{op[:body_required]},"
+      lines << "          socket: #{op[:socket]}, client_accessible: #{op[:client_accessible]}"
+      lines << "        }.freeze,"
+    end
+    lines << "      }.freeze"
+    lines << ""
+    lines << "      SCHEMAS = {"
+    schemas.keys.sort.each do |name|
+      schema = schemas[name]
+      next unless schema["type"] == "object" && schema["properties"]
+
+      open = schema["additionalProperties"] ? true : false
+      lines << "        #{name.inspect} => {"
+      lines << "          properties: #{words(schema["properties"].keys)},"
+      lines << "          required: #{words(schema["required"] || [])}, open: #{open}"
+      lines << "        }.freeze,"
+    end
+    lines << "      }.freeze"
+    lines << "    end"
+    lines << "  end"
+    lines << "end"
+    ["#{lines.join("\n")}\n", operations.size]
+  end
+
+  def run(argv, root: File.expand_path("..", __dir__), stdout: $stdout, stderr: $stderr)
+    check = false
+    positional = []
+    argv.each do |arg|
+      case arg
+      when "--check"
+        check = true
+      when "-h", "--help"
+        stdout.puts <<~USAGE
+          Usage:
+            script/generate                       fetch latest GetStream/Agents main spec, update api/openapi.yaml, regenerate
+            script/generate <url-or-path>         fetch an HTTP(S) URL or read a local file, update api/openapi.yaml, regenerate
+            script/generate --check [url-or-path] verify generated spec.rb matches the spec (defaults to local api/openapi.yaml)
+        USAGE
+        return 0
+      when /\A-/
+        stderr.puts "unknown option: #{arg}"
+        return 2
+      else
+        positional << arg
+      end
+    end
+
+    if positional.size > 1
+      stderr.puts "expected at most one spec URL or file path, got #{positional.size}"
+      return 2
+    end
+
+    spec_dest = File.join(root, "api/openapi.yaml")
+    output = File.join(root, "lib/getstream/agents/generated/spec.rb")
+    source = positional.first || (check ? spec_dest : DEFAULT_URL)
+
+    raw = load_raw_spec(source)
+    spec = parse_spec(raw, source)
+    generated, count = render(spec)
+
+    if check
+      current = File.exist?(output) ? File.read(output) : ""
+      if current != generated
+        stderr.puts "#{output} is out of date with #{source}; run script/generate"
+        return 1
+      end
+      stdout.puts "generated spec is up to date (#{count} operations)"
+      return 0
+    end
+
+    should_write_spec = http_source?(source) || File.expand_path(source) != File.expand_path(spec_dest)
+    if should_write_spec
+      FileUtils.mkdir_p(File.dirname(spec_dest))
+      File.write(spec_dest, raw)
+      stdout.puts "updated api/openapi.yaml from #{source}"
+    end
+
+    FileUtils.mkdir_p(File.dirname(output))
+    File.write(output, generated)
+    stdout.puts "wrote #{count} operations to #{output}"
+    0
+  rescue StandardError => e
+    stderr.puts e.message
+    1
   end
 end
 
-def words(list)
-  list.empty? ? "[].freeze" : "%w[#{list.join(" ")}].freeze"
-end
-
-lines = []
-lines << "# frozen_string_literal: true"
-lines << ""
-lines << "# Code generated by script/generate from acceleration/api/openapi.yaml. DO NOT EDIT."
-lines << ""
-lines << "module GetStream"
-lines << "  module Agents"
-lines << "    module Generated"
-lines << "      SPEC_VERSION = #{spec.dig("info", "version").to_s.inspect}"
-lines << ""
-lines << "      OPERATIONS = {"
-operations.sort_by { |op| op[:id] }.each do |op|
-  lines << "        #{op[:id].inspect} => {"
-  lines << "          method: :#{op[:method]}, path: #{op[:path].inspect},"
-  lines << "          path_params: #{words(op[:path_params])}, query: #{words(op[:query])},"
-  lines << "          body: #{op[:body].inspect}, body_required: #{op[:body_required]},"
-  lines << "          socket: #{op[:socket]}, client_accessible: #{op[:client_accessible]}"
-  lines << "        }.freeze,"
-end
-lines << "      }.freeze"
-lines << ""
-lines << "      SCHEMAS = {"
-schemas.keys.sort.each do |name|
-  schema = schemas[name]
-  next unless schema["type"] == "object" && schema["properties"]
-
-  open = schema["additionalProperties"] ? true : false
-  lines << "        #{name.inspect} => {"
-  lines << "          properties: #{words(schema["properties"].keys)},"
-  lines << "          required: #{words(schema["required"] || [])}, open: #{open}"
-  lines << "        }.freeze,"
-end
-lines << "      }.freeze"
-lines << "    end"
-lines << "  end"
-lines << "end"
-generated = "#{lines.join("\n")}\n"
-
-if ARGV.include?("--check")
-  current = File.exist?(OUTPUT) ? File.read(OUTPUT) : ""
-  if current != generated
-    warn "#{OUTPUT} is out of date with the spec; run script/generate"
-    exit 1
-  end
-  puts "generated spec is up to date (#{operations.size} operations)"
-else
-  FileUtils.mkdir_p(File.dirname(OUTPUT))
-  File.write(OUTPUT, generated)
-  puts "wrote #{operations.size} operations to #{OUTPUT}"
-end
+exit(StreamAgentsSpecGenerator.run(ARGV)) if $PROGRAM_NAME == __FILE__

@@ -15,7 +15,14 @@ end
 
 desc "Fail if the generated spec table is out of date"
 task :check do
-  ruby "script/generate --check"
+  ruby "script/generate", "--check"
+end
+
+desc "Fetch latest OpenAPI spec (or pass an HTTP(S) URL or local path) and regenerate spec.rb"
+task :generate, [:source] do |_task, args|
+  cmd = ["script/generate"]
+  cmd << args[:source] if args[:source] && !args[:source].empty?
+  ruby(*cmd)
 end
 
 task default: %i[check test]
