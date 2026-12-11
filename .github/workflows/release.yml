@@ -106,10 +106,11 @@ jobs:
         run: gem push "$RUNNER_TEMP/stream-agents.gem"
 
       # After the push, so a failed push leaves no tag behind for the next bump to skip past.
-      - name: Tag
+      - name: Tag and create GitHub Release
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git tag "v$VERSION" "$GITHUB_SHA"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "v$VERSION"
+          gh release create "v$VERSION" --title "v$VERSION" --generate-notes

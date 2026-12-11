@@ -509,8 +509,9 @@ docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
 ```
 
 `rake` checks the generated table is current, then runs the unit tests against a real HTTP
-and websocket server on a local port. `script/generate` regenerates
-`lib/getstream/agents/generated/spec.rb` after the spec moves.
+and websocket server on a local port. `bundle exec rake generate` (or `ruby script/generate [url-or-path]`)
+fetches the latest spec from `GetStream/Agents` `main` (or an HTTP(S) URL or local file path),
+updates `api/openapi.yaml`, and regenerates `lib/getstream/agents/generated/spec.rb`.
 
 The live suite is opt-in and talks to a running router:
 
