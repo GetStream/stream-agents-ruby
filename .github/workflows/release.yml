@@ -98,19 +98,27 @@ jobs:
           built=$(gem specification "$RUNNER_TEMP/stream-agents.gem" version | sed -n 's/^version: //p')
           [ "$built" = "$VERSION" ] || { echo "::error::built $built, not $VERSION"; exit 1; }
 
-      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
         if: ${{ !inputs.dry_run }}
+        with:
+          owner: ${{ vars.RUBYGEMS_OWNER }}
 
       - name: Push
         if: ${{ !inputs.dry_run }}
         run: gem push "$RUNNER_TEMP/stream-agents.gem"
 
       # After the push, so a failed push leaves no tag behind for the next bump to skip past.
-      - name: Tag and create GitHub Release
+      - name: Tag
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git tag "v$VERSION" "$GITHUB_SHA"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "v$VERSION"
-          gh release create "v$VERSION" --title "v$VERSION" --generate-notes
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$VERSION" >/dev/null 2>&1 || gh release create "v$VERSION" --title "v$VERSION" --generate-notes
