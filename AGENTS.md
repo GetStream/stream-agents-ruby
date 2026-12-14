@@ -20,6 +20,8 @@ the repository root:
 docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo ruby:4.0 \
   sh -c "bundle install && bundle exec rake"
 docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo ruby:4.0 \
+  sh -c "bundle install && script/update-spec accelerate-vX.Y.Z"   # take the spec of a router tag
+docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo ruby:4.0 \
   sh -c "bundle install && bundle exec rake generate"              # fetch latest Agents main spec
 docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo ruby:4.0 \
   sh -c "bundle install && ruby script/generate https://..."       # or pass an HTTP(S) URL
@@ -75,7 +77,10 @@ What is not a dependency, and why:
 ## Generated from the spec, not a generated client
 
 `api/openapi.yaml` is a copy of `acceleration/api/openapi.yaml` in GetStream/Agents. Never edit
-it by hand, and never edit `lib/getstream/agents/generated/spec.rb`.
+it by hand, and never edit `lib/getstream/agents/generated/spec.rb`. To take a new spec, run
+`script/update-spec <tag>` with a router tag (`accelerate-vX.Y.Z`). The script writes
+`api/openapi.yaml` and `.spec-version` (the tag and its commit), and regenerates
+`lib/getstream/agents/generated/spec.rb` from `api/openapi.yaml`. Commit all three files.
 
 `script/generate` (and `bundle exec rake generate`) fetches the latest spec from
 `https://raw.githubusercontent.com/GetStream/Agents/main/acceleration/api/openapi.yaml` by

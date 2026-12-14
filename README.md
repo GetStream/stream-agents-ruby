@@ -513,6 +513,15 @@ and websocket server on a local port. `bundle exec rake generate` (or `ruby scri
 fetches the latest spec from `GetStream/Agents` `main` (or an HTTP(S) URL or local file path),
 updates `api/openapi.yaml`, and regenerates `lib/getstream/agents/generated/spec.rb`.
 
+To take the spec of a router release, run the script with its tag. The script writes
+`api/openapi.yaml` and `.spec-version` (the tag and its commit), and regenerates
+`lib/getstream/agents/generated/spec.rb`:
+
+```bash
+docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
+  ruby:4.0 sh -c "bundle install && script/update-spec accelerate-vX.Y.Z"
+```
+
 The live suite is opt-in and talks to a running router:
 
 ```bash
