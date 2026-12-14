@@ -54,8 +54,18 @@ the conversation on in writing again; `session.voice.started?` says which.
 `api.agent("support").sessions.resume(session_id)` carries on a conversation held earlier.
 
 ```ruby
-agent.chat { |session| session.responses.create("What changed in v3?") }
+agent.chat(title: "Upgrade", custom: { ticket: "4721" }) do |session|
+  response = session.responses.create("What changed in v3?")
+  response.text_stream { |chunk| print chunk }
+  warn "Answer interrupted" if response.wait.interrupted
+end
 ```
+
+On a live session, `response.text(timeout: 30)` waits up to 30 seconds for the full answer across tool steps.
+`response.wait` also returns `reasoning`, `blocked`, `interrupted` and `items`.
+`response.events` includes the raw frames for this answer without consuming `session.events`.
+Start streaming promptly: a reader more than 4096 events behind raises `GetStream::Agents::Error`;
+the full answer is still available through `wait`. For an HTTP-only handle, use `response.items`.
 
 `params:` is the short form for string arguments: each name is required, and its value says
 what it is for. A block that takes keywords is handed the arguments it names, and a call

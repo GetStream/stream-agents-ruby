@@ -73,7 +73,9 @@ module GetStream
         @tools = tools
         @socket = socket
         @options = { interim: interim, decisions: decisions }
-        @responses = Responses.new(client, id)
+        @responses = Responses.new(client, id, watch: method(:watch_turn))
+        @asking = Mutex.new
+        @turns = []
         @voice = Voice.new(client, id, !created["call_id"].to_s.empty?)
         @lock = Mutex.new
         @changed = ConditionVariable.new
@@ -445,10 +447,30 @@ module GetStream
         nil
       end
 
+      # The socket can answer before the POST returns, and its turn_id is not a response
+      # id. Keep watchers in request order, serialising only the POSTs, not the replies.
+      def watch_turn
+        @asking.synchronize do
+          watcher = TurnWatcher.new(@lock)
+          @lock.synchronize do
+            raise ConfigurationError, "too many pending responses on this session" if @turns.size >= EVENT_BUFFER
+
+            @ended ? watcher.close : @turns << watcher
+          end
+          begin
+            yield watcher
+          rescue StandardError
+            @lock.synchronize { @turns.delete(watcher) }
+            raise
+          end
+        end
+      end
+
       def push(event)
         @lock.synchronize do
           @events.shift if @events.size >= EVENT_BUFFER
           @events << event
+          @turns.shift if @turns.first&.push(event)
           @changed.broadcast
         end
       end
@@ -463,6 +485,8 @@ module GetStream
       def ended
         @lock.synchronize do
           @ended = true
+          @turns.each(&:close)
+          @turns.clear
           @running.each_value(&:stop!)
           @running.clear
           @changed.broadcast
