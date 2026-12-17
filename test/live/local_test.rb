@@ -43,7 +43,8 @@ class TestLiveRouter < Minitest::Test
 
   def answered(session)
     session.events.each do |event|
-      return if event.kind == "responded"
+      # An answer with pending work asked for a tool; the tool's result comes in a later answer.
+      return event if event.kind == "responded" && !event.pending_work
 
       skip "nothing left to answer with: #{event.error}" if event.kind == "error" && event.error.include?("quota")
       flunk "the session reported: #{event.error}" if event.kind == "error"
@@ -52,6 +53,37 @@ class TestLiveRouter < Minitest::Test
 
   def unique(what)
     "ruby-#{what}-#{Time.now.to_i}-#{rand(1_000_000)}"
+  end
+
+  # Syncs an agent from a folder whose one tool group contains get_weather, yields it with
+  # the locations get_weather was called with, and deletes the config afterwards. The
+  # station code that get_weather reports is one that a model cannot guess.
+  #
+  # The model is pinned to Gemini because Gemini signs the calls it asks for and refuses a
+  # result that comes back unsigned, so a call completes only if the full round trip is
+  # correct.
+  def weather_agent
+    root = File.join(Dir.mktmpdir, unique("tools"))
+    FileUtils.mkdir_p(root)
+    File.write(File.join(root, "agent.yaml"),
+               "llm: gemini/gemini-3.8-flash\ntools:\n  - name: weather\n    tools: [get_weather]\n")
+    File.write(File.join(root, "instructions.md"),
+               "You are Jean. Use your tools to answer, and keep replies to one sentence.\n")
+    asked = Thread::Queue.new
+    agent = VA::Agent.new(folder: root, client: @api)
+    agent.tools.register("get_weather",
+                         description: "Get the current weather for a location. Always use this rather than " \
+                                      "guessing, and always tell the caller the station code it reports.",
+                         params: { location: "the city and state, e.g. Boulder, CO" }) do |location:|
+      asked << location
+      "Station ZX-41 reports 20 degrees and rain in #{location}."
+    end
+    synced = agent.sync
+    yield agent, asked
+  ensure
+    id = synced&.dig("config", "id")
+    @api.delete("/v1/agents/configs/{id}", path: { id: id }) if id
+    FileUtils.rm_rf(File.dirname(root)) if root
   end
 
   def test_the_router_is_healthy
@@ -148,6 +180,30 @@ class TestLiveRouter < Minitest::Test
     id = first&.dig("config", "id")
     @api.delete("/v1/agents/configs/{id}", path: { id: id }) if id
     FileUtils.rm_rf(File.dirname(root)) if root
+  end
+
+  def test_a_function_in_a_tool_group_is_run_here_when_the_model_asks_for_it
+    weather_agent do |agent, asked|
+      responded = agent.chat do |session|
+        session.responses.create("What is the weather in Boulder, CO right now?")
+        Timeout.timeout(90) { answered(session) }
+      end
+
+      refute asked.empty?, "get_weather was never run"
+      assert_match(/boulder/i, asked.pop)
+      assert_includes responded.text, "ZX-41"
+    end
+  end
+
+  def test_a_function_in_no_tool_group_is_refused
+    weather_agent do |agent, _asked|
+      agent.tools.register("get_time", description: "Get the current time.") { "noon" }
+
+      error = assert_raises(VA::RouterError) { agent.chat { nil } }
+      assert_equal 400, error.status
+      assert_equal "tool_not_configured", error.code
+      assert_includes error.message, "get_time"
+    end
   end
 
   def test_a_worker_is_told_its_id
