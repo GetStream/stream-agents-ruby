@@ -43,8 +43,7 @@ class TestLiveRouter < Minitest::Test
 
   def answered(session)
     session.events.each do |event|
-      # An answer with pending work asked for a tool; the tool's result comes in a later answer.
-      return event if event.kind == "responded" && !event.pending_work
+      return if event.kind == "responded"
 
       skip "nothing left to answer with: #{event.error}" if event.kind == "error" && event.error.include?("quota")
       flunk "the session reported: #{event.error}" if event.kind == "error"
@@ -185,8 +184,7 @@ class TestLiveRouter < Minitest::Test
   def test_a_function_in_a_tool_group_is_run_here_when_the_model_asks_for_it
     weather_agent do |agent, asked|
       responded = agent.chat do |session|
-        session.responses.create("What is the weather in Boulder, CO right now?")
-        Timeout.timeout(90) { answered(session) }
+        session.responses.create("What is the weather in Boulder, CO right now?").wait(timeout: 90)
       end
 
       refute asked.empty?, "get_weather was never run"
