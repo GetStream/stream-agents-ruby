@@ -268,8 +268,6 @@ class TestFolder < Minitest::Test
         "a tool group is a mapping with a name and its tools",
       "tools:\n  - name: orders\n    tools: [a]\n    foo: 1\n" =>
         "unknown tool group setting: foo",
-      "tools:\n  - name: orders\n    tools: [a]\n    definitions: []\n" =>
-        "unknown tool group setting: definitions",
       "tools:\n  - tools: [a]\n" =>
         "a tool group needs a name",
       "tools:\n  - name: Orders\n    tools: [a]\n" =>
@@ -307,6 +305,112 @@ class TestFolder < Minitest::Test
 
       assert error.message.end_with?("agent.yaml: #{reason}"), error.message
     end
+  end
+
+  DEFINITIONS_OF = "name: jean\ntools:\n  - name: device\n    tools: [get_location]\n    definitions:"
+  ITEM = "\n      - "
+
+  # Every SDK refuses these rows with the same reasons.
+  def test_a_tool_definition_the_file_cannot_read_is_refused_with_its_reason
+    {
+      " get_location" => 'tool group "device": definitions must be a list, one mapping for each function',
+      " {name: get_location}" => 'tool group "device": definitions must be a list, one mapping for each function',
+      "#{ITEM}get_location" => 'tool group "device": a tool definition is a mapping with a name and a description',
+      "#{ITEM}~" => 'tool group "device": a tool definition is a mapping with a name and a description',
+      "#{ITEM}{name: get_location, summary: Where.}" => "unknown tool definition setting: summary",
+      "#{ITEM}{name: get_location, zeta: 1, beta: 2}" => "unknown tool definition setting: beta",
+      "#{ITEM}{description: Where.}" => 'tool group "device": a tool definition needs a name',
+      "#{ITEM}{name: \"\", description: Where.}" => 'tool group "device": a tool definition needs a name',
+      "#{ITEM}{name: ~, description: Where.}" => 'tool group "device": a tool definition needs a name',
+      "#{ITEM}{name: [a], description: Where.}" => 'tool group "device": a tool definition needs a name',
+      "#{ITEM}{name: get_location, description: [a]}" => 'tool definition "get_location": description must be text',
+      "#{ITEM}{name: get_location, display_title: {a: b}}" =>
+        'tool definition "get_location": display_title must be text',
+      "#{ITEM}{name: get_location, parameters: object}" =>
+        'tool definition "get_location": parameters must be a JSON Schema object, such as {type: object}',
+      "#{ITEM}{name: get_location, parameters: [a]}" =>
+        'tool definition "get_location": parameters must be a JSON Schema object, such as {type: object}',
+      "#{ITEM}{name: get_location, approval: Share it}" =>
+        'tool definition "get_location": approval must be a mapping with a title',
+      "#{ITEM}{name: get_location, approval: {title: Share it, button: Yes}}" => "unknown approval setting: button",
+      "#{ITEM}{name: get_location, approval: {title: [a]}}" =>
+        'tool definition "get_location": approval title must be text',
+      "#{ITEM}{name: get_location, approval: {title: Share it, message: {a: b}}}" =>
+        'tool definition "get_location": approval message must be text',
+      "#{ITEM}{name: get_location, approval: {title: Share it, reason_argument: [a]}}" =>
+        'tool definition "get_location": approval reason_argument must be text',
+      "#{ITEM}{name: get_location, approval: {title: Share it, allow_title: {a: b}}}" =>
+        'tool definition "get_location": approval allow_title must be text',
+      "#{ITEM}{name: get_location, approval: {title: Share it, decline_title: [a]}}" =>
+        'tool definition "get_location": approval decline_title must be text'
+    }.each do |definitions, reason|
+      write("agent.yaml", "#{DEFINITIONS_OF}#{definitions}\n")
+
+      error = assert_raises(VA::ConfigurationError, definitions) { VA::Folder.load(@root) }
+
+      assert error.message.end_with?("agent.yaml: #{reason}"), error.message
+    end
+  end
+
+  def test_an_empty_definitions_list_is_left_out
+    [" []", " ~", "", ' ""'].each do |definitions|
+      write("agent.yaml", "#{DEFINITIONS_OF}#{definitions}\n")
+
+      assert_equal [{ "name" => "device", "tools" => ["get_location"] }], VA::Folder.load(@root).settings["tools"],
+                   definitions
+    end
+  end
+
+  def test_tool_definition_texts_are_read_as_written
+    write("agent.yaml", "#{DEFINITIONS_OF}#{ITEM}name: get_location\n        description: Where the person is.\n" \
+                        "        display_title: Checking your location\n" \
+                        "        approval: {title: Share your location?, message: Only your city., " \
+                        "reason_argument: purpose, allow_title: Share, decline_title: Not now}" \
+                        "#{ITEM}{name: 7, description: 42}#{ITEM}{name: 1.50, description: yes, display_title: 0o17}\n")
+
+    assert_equal [{ "name" => "get_location", "description" => "Where the person is.",
+                    "display_title" => "Checking your location",
+                    "approval" => { "title" => "Share your location?", "message" => "Only your city.",
+                                    "reason_argument" => "purpose", "allow_title" => "Share",
+                                    "decline_title" => "Not now" } },
+                  { "name" => "7", "description" => "42" },
+                  { "name" => "1.50", "description" => "yes", "display_title" => "0o17" }],
+                 VA::Folder.load(@root).settings["tools"].first["definitions"]
+  end
+
+  def test_a_tool_definition_setting_with_no_value_is_left_out
+    write("agent.yaml", "#{DEFINITIONS_OF}#{ITEM}name: get_location\n        description: \"\"\n" \
+                        "        display_title: ~\n        parameters:\n        approval:\n" \
+                        "#{ITEM}{name: list_events, approval: {}}" \
+                        "#{ITEM}{name: lookup, parameters: \"\", approval: ''}" \
+                        "#{ITEM}{name: share, approval: {title: \"\", message: ~, reason_argument: Null}}\n")
+
+    assert_equal [{ "name" => "get_location" }, { "name" => "list_events", "approval" => {} }, { "name" => "lookup" },
+                  { "name" => "share", "approval" => {} }],
+                 VA::Folder.load(@root).settings["tools"].first["definitions"]
+  end
+
+  def test_tool_definitions_that_use_an_alias_load
+    write("agent.yaml", "name: jean\ntools:\n  - name: device\n    tools: [get_location, list_events]\n" \
+                        "    definitions:#{ITEM}name: get_location\n        description: &d Where.\n" \
+                        "        parameters: &p {type: object, required: [purpose]}\n        approval: &a {title: Share?}" \
+                        "#{ITEM}name: list_events\n        description: *d\n        parameters: *p\n        approval: *a\n" \
+                        "  - name: phone\n    tools: [dial]\n    definitions:\n" \
+                        "      - {name: dial, description: *d, parameters: *p}\n")
+
+    tools = VA::Folder.load(@root).settings["tools"]
+
+    assert_equal({ "name" => "list_events", "description" => "Where.",
+                   "parameters" => { "type" => "object", "required" => ["purpose"] },
+                   "approval" => { "title" => "Share?" } }, tools[0]["definitions"][1])
+    assert_equal [{ "name" => "dial", "description" => "Where.",
+                    "parameters" => { "type" => "object", "required" => ["purpose"] } }], tools[1]["definitions"]
+  end
+
+  def test_an_agent_yaml_with_only_comments_loads
+    write("agent.yaml", "# jean, to be written\n")
+
+    assert_equal({}, VA::Folder.load(@root).settings)
   end
 
   def test_tool_groups_are_read_and_an_empty_setting_is_left_out
