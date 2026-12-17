@@ -412,7 +412,7 @@ module GetStream
           raise ConfigurationError,
                 "#{file}: tools is a list of groups, each with a name and its tools, such as " \
                 "- {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now " \
-                "loading: summary, and output_retention moves onto each group and connector"
+                "loading: summary, and output_retention moves onto each group"
         end
         raise ConfigurationError, "#{file}: tools must be a list of groups" unless value.is_a?(Array)
 
