@@ -1,542 +1,178 @@
-# stream-agents
+# Stream Agents Ruby SDK
 
-The server-side Ruby client for the Stream acceleration backend: agents, calls, dispatch,
-folder sync and the router, from a process you run.
+<p align="center">
+  <a href="https://github.com/GetStream/stream-agents-ruby/actions/workflows/ci.yml"><img src="https://github.com/GetStream/stream-agents-ruby/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://rubygems.org/gems/stream-agents"><img src="https://img.shields.io/gem/v/stream-agents" alt="Gem Version" /></a>
+  <a href="https://www.ruby-lang.org/en/"><img src="https://img.shields.io/badge/Ruby-3.3%2B-CC342D" alt="Ruby 3.3+" /></a>
+</p>
 
-Nothing here does inference or touches media. The backend joins the call, hears the caller,
-answers and speaks. What arrives here are the events saying so, and what stays here is
-function calling, because the functions are here.
+The Ruby SDK for [Stream Agents](https://github.com/GetStream/Agents), an open source framework
+for text and voice agents.
 
-```ruby
-gem "stream-agents"
+* **Build quickly.** Build agents for support, legal, healthcare and other domains. Give your
+  coding agent the Stream skills from [getstream.io/SKILL.md](https://getstream.io/SKILL.md).
+* **Sovereign AI.** You are not locked in to one model, database or memory provider. Change
+  to a better model when it is released, to a cheaper open model, or to your own model.
+* **Performance and edge.** The backend is written in Go. The hosted version runs on an edge
+  network around the world and uses WARP for fast audio.
+
+## Quick Links
+
+- [Quickstart](https://getstream.io/agents/docs/quickstart/?server=ruby): build an agent and
+  connect an app to it
+- [Documentation](https://getstream.io/agents/docs/?server=ruby): agents, sessions, tools,
+  connectors and auth
+- [Tool calling and dispatch](https://getstream.io/agents/docs/tool-calling-and-dispatch/?server=ruby)
+- [Ruby SDK guide](https://getstream.io/agents/docs/ruby/?server=ruby)
+- [getstream.io/SKILL.md](https://getstream.io/SKILL.md): skills that teach Claude Code, Cursor
+  or Codex to build with Stream
+- [MCP server](https://getstream.io/cli/docs/mcp/): gives your coding agent access to your Stream
+  apps
+
+## Installation
+
+```bash
+bundle add stream-agents
 ```
 
-Ruby 3.3 or newer. Two runtime dependencies: `getstream-ruby`, Stream's own server-side gem,
-for Stream calls of your own, and `websocket-driver` for the sockets.
+## Requirements
 
-## An agent on a call
+- Ruby 3.3 or later
+- The API key and secret of a Stream app
+
+## Quickstart
+
+### 1. Set the credentials
+
+Export the API key and secret of your Stream app:
+
+```bash
+export STREAM_API_KEY=your_api_key
+export STREAM_API_SECRET=your_api_secret
+```
+
+### 2. Create an agent and open a session
+
+Create the directory `agents/myagent` with an `agent.yaml` file:
+
+```yaml
+name: myagent
+description: A support agent that answers questions about orders.
+```
+
+Put the system prompt in `agents/myagent/instructions.md`. Then create the agent, sync it and open
+a session:
 
 ```ruby
 require "getstream/agents"
 
-agent = GetStream::Agents::Agent.new(
-  config: "support",
-  cost_tracking: { env: "production", team: "voice" },
-  memory_filter: { user_id: current_user.id, plan: "pro" },
-)
-
-agent.tools.register("get_weather", description: "Weather for a city",
-                     parameters: { type: "object", properties: { city: { type: "string" } } }) do |args|
-  weather_in(args["city"])
-end
-
-agent.join do |session|
-  puts agent.monitor_url
-  agent.responses.create("greet the user in one short sentence")
-end
-```
-
-`join` opens a session with voice: the backend joins the session's own call,
-`agent:<session id>`, and `join` waits for somebody else to be in it. `id:` picks the session
-id, up to 64 of `A-Za-z0-9_-`. The block form closes the session when the block leaves, after
-waiting for the call to end unless `wait_for_end: false`. Without a block the open session is
-returned.
-
-The session starts from the stored config, and only what the code sets is sent over it.
-Instructions reach the backend when the agent syncs. `cost_tracking` labels every request the
-session makes; `memory_filter` says who the memories are about, under `user_id`, and what else
-narrows recall.
-
-`chat` holds the same conversation in writing: the same instructions, skills and knowledge,
-nothing transcribed or spoken. It is kept in Stream Chat unless `incognito: true` is given.
-`session.voice.start` puts the agent on the session's call and `session.voice.stop` carries
-the conversation on in writing again; `session.voice.started?` says which.
-`api.agent("support").sessions.resume(session_id)` carries on a conversation held earlier.
-
-```ruby
-agent.chat(title: "Upgrade", custom: { ticket: "4721" }) do |session|
-  response = session.responses.create("What changed in v3?")
-  response.text_stream { |chunk| print chunk }
-  warn "Answer interrupted" if response.wait.interrupted
-end
-```
-
-On a live session, `response.text(timeout: 30)` waits up to 30 seconds for the full answer across tool steps.
-`response.wait` also returns `reasoning`, `blocked`, `interrupted` and `items`.
-`response.events` includes the raw frames for this answer without consuming `session.events`.
-Start streaming promptly: a reader more than 4096 events behind raises `GetStream::Agents::Error`;
-the full answer is still available through `wait`. For an HTTP-only handle, use `response.items`.
-
-`params:` is the short form for string arguments: each name is required, and its value says
-what it is for. A block that takes keywords is handed the arguments it names, and a call
-missing a required one fails with an error the model is told:
-
-```ruby
-agent.tools.register("weather_lookup", description: "Look up the current weather for a location",
-                     params: { location: "a city or region" }) do |location:|
-  weather_in(location)
-end
-```
-
-A tool can say how the backend treats its calls, and its block can take the call it runs for
-as its first argument, ahead of the arguments:
-
-```ruby
-agent.tools.register("book_flight", description: "Book a flight for the caller",
-                     parameters: { type: "object", properties: { flight_id: { type: "string" } } },
-                     timeout: 20, approval: "Book flight {flight_id}?") do |tool_call_context, args|
-  tool_call_context.disallow_interruptions
-  bookings.book(args["flight_id"], user: tool_call_context.user.id, key: tool_call_context.id)
-end
-```
-
-- `interruptible: true` lets the caller talking over the agent cancel a call in flight. By
-  default it keeps running and the model is told it is still going.
-- `timeout:` is how long one call may take, in seconds, in place of the session's. A call that
-  takes longer fails.
-- `approval:` is a question the caller answers before each call runs, where each `{name}` is one
-  of the tool's parameters. On a voice call the agent asks it out loud and waits 15 seconds for
-  a yes, and `tool_call_context.approved?` is then true. In writing it goes to the app. A
-  `{name}` that is not a parameter is refused when the tool is registered.
-
-`tool_call_context.id` is the id the model gave the call, which a call sent again keeps, so it
-is the key to make a side effect happen once; `session_id`, `turn_id`, `user` and `conversation`
-say where it came from. `disallow_interruptions` keeps the call going from then on, for a write that must not stop halfway, and raises `CallNotHeldError` when the call had
-already been stopped. A Ruby thread cannot be stopped from outside, so a call that was cancelled
-or ran out of time keeps running with `tool_call_context.cancelled?` true, and its answer is
-dropped. A call the router addresses to another watcher (`run: false`) is left alone.
-
-A running session can be given tools of its own and have them taken back. The agent's tools are
-left as they are, and no other session gets these:
-
-```ruby
-extra = GetStream::Agents::Tools.new
-extra.register("reserve_table", description: "Reserve a table",
-               parameters: { type: "object", properties: { table: { type: "string" } }, required: ["table"] }) do |args|
-  tables.reserve(args["table"])
-end
-session.add_tools(extra)
-session.remove_tool("reserve_table")
-```
-
-The router waits for the turn in progress and every call in flight, and the model is offered the
-change from the next turn, so neither is called from inside one of the session's tools, nor is
-`fork`, which waits for them. A name the session already has is refused with a 409: remove it,
-then add it again. `remove_tool` takes the agent's own tools too, and the name can then be added
-with another function. Only a 4xx is a refusal: an add or a removal answered with another status,
-such as a gateway's 502, or whose answer was lost (`RouterError#status` 0), keeps its tools
-running here until the name is changed again.
-
-## Credentials
-
-| Credential | Who it is |
-| --- | --- |
-| `customer_id` | a router with nothing in front of it, which is a laptop |
-| `api_key` + `api_secret` | a process you run |
-
-```ruby
-api = GetStream::Agents::Client.new
-agent = api.agent("support", cost_tracking: { env: "production" })
-```
-
-With no arguments the client reads its credentials from the environment: `url` from
-`STREAM_ACCELERATION_URL`, then Stream's hosted router, and the rest from
-`STREAM_ACCELERATION_CUSTOMER_ID`, `STREAM_API_KEY` and `STREAM_API_SECRET`. Pass them only
-when they come from somewhere else. The hosted router routes to the nearest healthy region unless
-`region: "europe-west4"` or `STREAM_ACCELERATION_REGION` pins it to one region. The hosted router is reached through Stream's
-authenticating proxy, which is on by default for it; a self-hosted deployment behind the
-same proxy passes `authenticate: true` or sets `STREAM_ACCELERATION_AUTHENTICATE`. A monitoring link needs
-`STREAM_API_KEY` and `STREAM_API_SECRET` whichever way the router is reached.
-
-## Checked against the spec
-
-Every resource method (`api.agent`, `api.router`, `api.simulations`, `api.memories`,
-`api.spend_limits`, `api.teams`) is built
-on one method per HTTP verb, which looks the path up in a table generated from
-`api/openapi.yaml`, a copy of the router's spec, so a path, query parameter or body key the spec does not
-have is refused before anything is sent. Answers are the router's JSON as string-keyed
-hashes. A failure raises `RouterError` with the status, the operation id and what the router
-said; status 0 means the request never arrived. Its `type`, `code` and `doc_url` are the
-router's error envelope (branch on `code`, which may be new), and `request_id` is the
-`X-Request-Id` to quote to support; a refused socket carries the same.
-
-## Dispatch
-
-The worker connects out and the router pushes calls and messages down the socket, so nothing
-you run has to be publicly reachable.
-
-```ruby
-dispatch = GetStream::Agents::Dispatch.new(capacity: 4)
-
-dispatch.wait_for_call do |call|
-  GetStream::Agents::Agent.new(config: "support").join(call)
-end
-
-dispatch.wait_for_message do |message|
-  next dispatch.answer(message) unless message.session_id.empty?
-
-  dispatch.get_or_create_agent(message) { GetStream::Agents::Agent.new(config: "support") }
-          .reply(message)
-end
-
-dispatch.run
-```
-
-Every call and message carries a `work_id`, and when its handler returns or raises the worker
-sends `done` for it, with the error message when it raised; work with no handler registered is
-reported done with an error too. The handshake says `capacity`, `active` (calls and messages
-still being handled) and `handles` (`call`, `message`, or neither).
-
-A message arrives when no agent is running on its channel, and `get_or_create_agent` keeps one
-agent per channel for the same reason. An agent whose `agent.yaml` says
-`dispatch: {text: enabled}` hands what end users write to the worker instead, with
-`message.session_id` and `message.request_id` set: `dispatch.answer(message)` has the model
-answer it on that session, with the worker's own credential acting for `message.user_id`, and
-shows it the photos sent with it (`message.images`, by URL).
-`get_or_create_agent` refuses such a message.
-
-A worker can also run the app's tools, registered once on the client for every agent, for any
-session, whoever opened it, such as a conversation started from a browser. The router offers a
-tool to a session only where a tool group of its agent's agent.yaml names it:
-
-```ruby
-client = GetStream::Agents::Client.new
-client.tools.register("lookup_order", description: "An order by id", timeout: 30,
-                      parameters: { type: "object", properties: { id: { type: "string" } } }) do |args|
-  orders.find(args["id"])
-end
-
-client.run_dispatch
-```
-
-A worker that also answers calls or messages hosts them with `dispatch.host(client)` before
-`dispatch.run`.
-
-The worker logs the tools it runs as it starts, a tool that raises, and every minute that saw
-calls, how many it has handled, their average and p99 time, and how many failed. It writes to
-standard error unless the client is given a `logger:` (any `Logger`, or anything with `info`
-and `warn`, such as `Rails.logger`); `Client.new(logger: nil)`, or `client.logger = nil`, keeps
-it quiet.
-
-A tool can say who runs it and how it is shown: `executor: "client"` for one a person's device
-runs (this process still answers it, once the device has reported), and `display_title:` for
-the words shown while it runs, such as `"Checking your order"`.
-
-The tools are declared each time the router says it is ready, and each call runs on its own
-thread. A tool's `timeout:` is how many seconds the router waits for one of its calls; without
-one it waits 30 seconds. A hosted tool takes the same `interruptible:` and `approval:` (asked on
-a voice call), is handed its call, and is cancelled when the router gives up on it. Hosting
-alone is enough to `run`, and a router that refuses the tools ends `run` with the reason.
-
-A dispatched call names the session it is for: `join(call)` opens it with voice, on the call
-the caller is already in.
-
-Ringing somebody is the other direction:
-
-```ruby
-agent.outbound_call(from: "+15551234567", to: "+15557654321") do |session|
-  session.say("Hi, this is the clinic calling about your appointment.")
-end
-```
-
-The router places the call for a session of its own, and the agent joins that session.
-
-## An agent written down as a directory
-
-```
-agents/jean/
-  agent.yaml            required: the name and what it runs on (llm, stt, tts, greeting, connectors, harness, tags, ...)
-  instructions.md
-  guardrail.md
-  skills/think.md
-  skills/pdf/SKILL.md   a skill as a folder; the text files beside SKILL.md are synced with it
-  knowledge/pricing.md
-  knowledge/urls.yaml   pages, each a url or a mapping with title, description, refresh_hours
-  simulations/lunch.yaml
-  .agent_sync           written by sync: the fingerprint last synced and when
-```
-
-```ruby
-agent = GetStream::Agents::Agent.new(folder: "agents/jean")
+agent = GetStream::Agents::Agent.new(folder: "agents/myagent")
 agent.sync
-agent.join { ... }
+
+session = agent.sessions.create
 ```
 
-`sync` stores the directory as a config named after it, in one request. A key `agent.yaml`
-does not know is refused. `floor_control` is the model that controls the agent's floor, and how
-long a caller may wait once they stop (`{model: stream/chorus-asr, max_wait_ms: 800}`, with
-`max_wait_ms` optional; `{}` for no choice, which follows the router's default;
-`{model: flow-controller}` keeps the flow controller whatever that default; left out, the stored
-choice stays).
-`.agent_sync` records the fingerprint, which is the one the Go,
-Python and JavaScript SDKs take, so syncing on every start only reads the config back when
-nothing changed. What the code sets wins over what the directory says.
+`Agent.new` loads the agent from the directory. `sync` uploads that directory to Stream, and new
+sessions use it.
 
-The harness is agent config, never session config: `harness:`, `skills:`, `sandbox:` and a
-`pipeline: { subagent: }` given to `Agent.new` are written by `sync`, and a session only runs
-them by starting from that config.
+### 3. Send a message
 
-Each file in `simulations/` is a list of simulations (`name`, `scenario`, `assertion`, and
-optionally `mode`, `variations`, `max_turns`, `caller_target`, `judge_target`, `caller_stt`,
-`caller_tts`, `caller_voice`, `tags`). With the directory there, the config's simulations
-become exactly that list, so an empty one deletes them; without it they are left alone.
+Ask the agent a question and print the reply as it arrives:
+
+```ruby
+response = session.responses.create("Where is order 1042?")
+response.text_stream { |chunk| print chunk }
+puts
+
+session.close
+```
+
+### 4. Add a tool
+
+A tool is a Ruby block that you register on `agent.tools`. The `params:` hash describes the
+tool's arguments: each key is an argument, and each value tells the model what the argument is
+for. Each argument is a required string. For other types, give a JSON Schema in `parameters:`.
+The block gets the arguments as keywords.
+
+```ruby
+# Register the tool after Agent.new and before agent.sessions.create from step 2.
+agent.tools.register("lookup_order", description: "Look up an order by its number",
+                     params: { order_id: "the order number, e.g. 1042" }) do |order_id:|
+  "Order #{order_id} shipped yesterday."
+end
+```
+
+Then add the tool to a tool group in `agent.yaml`:
 
 ```yaml
-- name: lunch order with a change
-  scenario: Order a turkey club, then swap it for a veggie wrap.
-  assertion: The final order is one veggie wrap.
-  variations: 3
+tools:
+  - name: orders
+    tools: [lookup_order]
 ```
 
-```ruby
-agent.knowledge.add_url("https://example.com/pricing", title: "Pricing", refresh_hours: 24)
-agent.update_config(guardrail: File.read("guardrail.md"), visible_tools: ["athena_*"])
-```
+When the model calls `lookup_order`, the SDK runs the block and sends the result back to the
+model: a string as it is, any other value as JSON. The block runs in your service, so a tool can
+read your database or call your internal APIs. If no tool group contains the tool,
+`agent.sessions.create` fails with 400 `tool_not_configured` and raises
+`GetStream::Agents::RouterError`. See
+[Tool calling and dispatch](https://getstream.io/agents/docs/tool-calling-and-dispatch/?server=ruby).
 
-`add_url` adds a page to the agent's knowledge base, read again every `refresh_hours`, and
-waits for it to be read. `update_config` changes only the fields it is given.
+### 5. Call the agent
 
-## Simulations
-
-```ruby
-simulation = api.simulations.create(name: "refund", config_id: config["id"],
-                                    scenario: "Ask for a refund", assertion: "A refund is offered")
-run = api.simulations.run(simulation["id"])
-run = api.simulations.runs.get(run["id"]) while run["state"] == "running"
-```
-
-`create`, `get`, `list`, `update`, `delete` and `run` on `api.simulations`; `get`, `list` and
-`cancel` on `api.simulations.runs`.
-
-## Going back, and branching off
+`join` starts a voice session, and the agent joins a Stream call. Open the link from
+`monitor_url` in a browser to talk to the agent:
 
 ```ruby
-agent.chat do |session|
-  first = session.responses.create("Pick a number")
-  session.responses.create("Double it")
-  branch = session.fork(response_id: first, title: "asked again")
+agent.join(participant_wait_timeout: 0) do
+  puts agent.monitor_url
 end
-
-sessions = api.agent("support").sessions
-page = sessions.query(filter: { user_id: "u1" }, limit: 20)
-page = sessions.query(filter: { user_id: "u1" }, limit: 20, cursor: page["next_cursor"]) if page["has_more"]
-sessions.query(filter: { "$or" => [{ project_id: "docs" }, { project_id: "billing" }] })
-sessions.query(filter: { project_id: { "$in" => %w[docs billing] }, review_score: { "$gte" => 4 } })
-sessions.query(sort: [{ field: "pinned" }, { field: "last_message_at", direction: -1 }])  # pinned first
-sessions.search("billing", filter: { project_id: "docs" })["items"]
 ```
 
-`query` and `search` answer a page, `{items, has_more, next_cursor}`; pass `next_cursor` back
-as `cursor` with the same filter and sort for the next one. The agent is always the one asked.
+`participant_wait_timeout: 0` prints the link at once. Without it, `join` first waits up to 10
+seconds for a person to join the call. After the block, `join` waits until the session ends and
+then closes it.
 
-`filter` is the router's own filter, key for key, with string or symbol keys:
+### 6. Create a user token
 
-| Key            | Value                                                                        |
-| -------------- | ---------------------------------------------------------------------------- |
-| `project_id`   | `"docs"`, `{ "$eq" => "docs" }` or `{ "$in" => [...] }` (up to 50)             |
-| `review_score` | `1..5`, or `{ "$eq" / "$gt" / "$gte" / "$lt" / "$lte" => n }`; server side only |
-| `user_id`      | `"u1"` or `{ "$eq" => "u1" }`; server side only                                |
-| `text`         | `{ "$q" => "words" }`, which is what `search` sets                             |
-| `$and`, `$or`  | 1 to 10 filters each, nested at most 3 deep                                  |
-
-The keys of one filter narrow together. `text` and `user_id` go at the top level or straight
-inside the top-level `$and`, never inside an `$or`. Any other key is a 400.
-
-`sort` is an array of `{ field:, direction: }`, direction `-1` (the default) or `1`:
-`last_message_at`; `pinned`, alone or followed by `last_message_at`; `review_score` (server
-side only); `relevance`, only with a `text`. Left out, it is `last_message_at` newest first.
-`search` takes the same `filter` (without a `text`), `limit` and `cursor` and no `sort`: it is
-ordered by relevance.
-
-```ruby
-session.pin                                      # or sessions.pin(session_id)
-session.unpin                                    # or sessions.unpin(session_id)
-sessions.update(session_id, pinned: true)["pinned_at"]
-```
-
-A pinned session carries `pinned_at`, and one that is not has no such key. Pinning does not
-move a session in `last_message_at` order; sort by `pinned` to list the pinned ones first.
-
-`responses.list` and `responses.items.list` page the same way, and
-`responses.items.each` follows the cursor itself.
-
-A written conversation is kept in Stream Chat unless it is opened with `incognito: true`.
-Neither can be rewound: the channel still holds the later turns, and an incognito one recorded
-nothing to rebuild from. The router answers 400, and forking at the response is the way back.
-`session.responses.rewind(response)` is for a call.
-
-To keep the conversation and change it, from the next turn, for this session only:
-
-```ruby
-session.update(title: "Pricing", llm: "llm-thinking", thinking: "high")
-api.agent("support").sessions.update(session_id, title: "Pricing")  # an ended session can still be renamed
-```
-
-`update` takes `title`, `description`, `custom`, `llm`, `stt`, `tts`, `sts`,
-`voice`, `thinking`, `temperature`, `max_output_tokens`, `verbosity` and `pinned`; a field left out is
-left as it is.
-
-`session.close` stops a conversation and keeps everything it recorded and remembered.
-Deleting is separate:
-
-```ruby
-session.delete                                   # the session, its turns and what it taught memory
-session.delete_memories                          # only what it taught memory
-api.agent("support").sessions.delete(session_id)
-api.memories.truncate("user-42")                 # everything remembered about one user
-```
-
-## Guests
-
-```ruby
-guest = api.guest_user(name: "Visitor")          # id, token, expires_at
-api.as_guest(guest).agent("support").sessions.query
-api.claim_guest_user(guest["id"], "user-42")     # once they sign up
-```
-
-## Spend limits and teams
-
-A backend caps what the organization, its apps, keys, end users, teams and usage categories may
-spend in each day, week, two weeks or month. An amount is dollars, exactly: an Integer, a String
-such as `"12.50"`, a `Rational` or a `GetStream::Agents::USD`, never a Float. The router
-counts in millionths of a dollar, and so does `USD`.
+Client SDKs connect to Stream as a user, with a user token. Create the token on your backend: the
+app's secret signs it, and the secret must not reach the device.
 
 ```ruby
 api = GetStream::Agents::Client.new
-limits = api.spend_limits
-limits.create(:organization, interval: :monthly, amount: 20_000)
-
-# Every key of app 1234 may spend $50 a day, and the CI key $10, then $25, then no limit of its own.
-limits.create(:api_key, app_id: "1234", interval: :daily, amount: 50)
-limits.create(:api_key, app_id: "1234", api_key: "mz7kq2xa9b", interval: :daily, amount: 10, note: "CI key")
-ci = limits.list(subject: :api_key, app_id: "1234", api_key: "mz7kq2xa9b").first
-limits.set_amount(ci["id"], 25)
-limits.delete(ci["id"])
-
-# Every user of app 1234 may spend $20 a day, and user-42 $50.
-limits.create(:user, app_id: "1234", interval: :daily, amount: 20)
-limits.create(:user, app_id: "1234", user_id: "user-42", interval: :daily, amount: 50)
-
-# Created or changed, whichever the team needs.
-api.teams.set_limit("finance", interval: :monthly, amount: 8_000)
-
-api.agent("support").sessions.create(team: "finance")
-finance = GetStream::Agents::Client.new(team: "finance")
-
-limits.reset(:user, app_id: "1234", user_id: "user-42", intervals: [:weekly], reason: "refunded a failed run")
-
-amount = GetStream::Agents.usd("12.50") # from a form or a config file
+token = api.create_user_token("user-42")
+puts token
 ```
 
-Work counts under a team, and so against its limits, three ways. Whichever comes first wins,
-and a session is counted under one team at most:
+## What else is in the box
 
-1. The team signed into the token. `Client.new(team: "finance")` signs it, with any
-   `usage_categories:`, into every token it mints. A token handed in
-   already carries its own, so it cannot be given a team. A session cannot be moved off the
-   token's team, so a `team:` naming another is refused with a 400.
-2. `sessions.create(team: "finance")`, from a backend. A device sending a team is refused with
-   a 403.
-3. The agent's tag: `tags: team: finance` in its `agent.yaml` counts that agent's sessions under
-   the team. A tag that is no team name is refused when the agent is synced.
+- **Agents as code.** Keep the agent's config, instructions, skills, knowledge and simulations in
+  a directory next to your code. Review changes in pull requests, and ship them with `sync`. See
+  [Creating an agent](https://getstream.io/agents/docs/creating-an-agent/?server=ruby).
+- **Dispatch workers.** Answer the chats and phone calls that users start, from a worker on your
+  own servers. The worker connects out to Stream, so you open no ports. See
+  [Tool calling and dispatch](https://getstream.io/agents/docs/tool-calling-and-dispatch/?server=ruby).
+- **Conversation history.** Users come back to their conversations: list, search and resume
+  them. Fork a conversation to try it again with a different model or agent. See
+  [Session history and forking](https://getstream.io/agents/docs/session-history-and-forking/?server=ruby).
+- **Telephony.** Let the agent answer phone calls and call people. See
+  [Telephony](https://getstream.io/agents/docs/telephony/?server=ruby).
+- **Model routing.** One API for LLMs, speech to text, text to speech and speech to speech. A
+  route tries its preferred model first and fails over to the next one when it is down. Change
+  the model in the config, not in the code. See
+  [Routers](https://getstream.io/agents/docs/router-intro/?server=ruby).
+- **Spend limits.** Cap what the organization, an app, an API key, a user or a team can spend in
+  a day, a week or a month. See
+  [Spend limits](https://getstream.io/agents/docs/spend-limits/?server=ruby).
+- **Per-user connections.** Let each user connect their own Linear or Google account from your
+  app: your backend starts the OAuth sign-in, and the agent then acts as that user. Connect the
+  company's account once for all users. See
+  [User connection](https://getstream.io/agents/docs/connectors/user-connection/?server=ruby).
 
-Answers are the router's JSON, in micros: `GetStream::Agents::USD.micros(limit["limit_micros"])`
-prints as `$20000.00`. `usage` reads what a subject spent against its limits, and `grant` gives
-it a one-time amount past them. Work a limit refuses raises `RouterError` with status 402 and
-code `spend_limit_reached`, or 429 `user_limit_reached` for one end user's. All of it is server
-side only.
+## Development
 
-## A user's own accounts
+See [AGENTS.md](https://github.com/GetStream/stream-agents-ruby/blob/main/AGENTS.md) for the
+build, the tests, the spec update and the release.
 
-A connection is one account at a connector, such as a user's Linear, that an agent's tools act
-through. A backend creates one for a user, sends the user's browser to the provider's consent,
-and reads whether it connected:
+## License
 
-```ruby
-connections = api.connections
-connection = connections.create("linear", user_id: "alice")
-consent = connections.authorize(connection["id"], return_url: "https://app.example.com/settings",
-                                                  user_id: "alice")
-# Open consent["launch_url"] in a popup from a page of the return URL's origin, and post it
-# consent["handoff_token"]. The attempt ends at consent["expires_at"].
-
-connections.get(connection["id"], user_id: "alice")["status"] # pending until alice consents
-mine = connections.list(user_id: "alice")
-connections.delete(connection["id"], user_id: "alice")
-```
-
-Each call takes the user, and the SDK sends it as the owner and signs it into the token as the user the
-call acts for, so the two never differ. Another user's connection is not found, the same as one that does not exist.
-An app's connection is reached by every call, one naming a user included, but `list` with a
-`user_id` lists only that user's. Leave `user_id` out for the app's own connection, which any
-of its agents may be bound to (a client built with its own `user_id:` still sends that one). All of it is server side only.
-
-Any request can name its user the same way: `api.get`, `post`, `put`, `patch`, `delete` and
-`socket` take `user_id:` and name it in the token, signed with the client's own credential.
-`Backend#acting_for` still works but is deprecated: one client serves every user.
-
-## The router
-
-A router comes from the client, and which model answers lives in its config, never in the
-call:
-
-```yaml
-# routers/healthcare/router.yaml
-stt:
-  target: en-low-latency
-llm:
-  target: llm-fast
-tts:
-  voice: Kore
-```
-
-```ruby
-GetStream::Agents::Router.sync("routers", client: api)
-router = api.router("healthcare", tags: { env: "production" })
-
-router.stt.realtime do |stt|
-  stt.send_audio(pcm)
-  stt.each { |frame| puts frame["text"] if frame["type"] == "transcript" }
-end
-router.tts.realtime { |tts| File.binwrite("hello.pcm", tts.speak("Hello")) }
-router.llm.realtime { |llm| llm.respond("Say hi") { |delta| print delta } }
-
-router.stt.recording("https://example.com/call.mp3", diarize: true)
-router.search("perioperative antibiotic guidance", results: 5)
-router.configure_stt(target: "en-low-latency", keyterms: ["Stream Agents"])
-```
-
-`realtime` takes only per-call overrides such as `diarize:`, `keyterms:` or `voice:`. Options
-are checked against the spec's option blocks, so a misspelt one is refused here.
-
-## Working on this gem
-
-Build and test in the official Ruby image, with the gems in a named volume:
-
-```bash
-docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
-  ruby:4.0 sh -c "bundle install && bundle exec rake"
-```
-
-`rake` checks the generated table is current, then runs the unit tests against a real HTTP
-and websocket server on a local port. `bundle exec rake generate` (or `ruby script/generate [url-or-path]`)
-fetches the latest spec from `GetStream/Agents` `main` (or an HTTP(S) URL or local file path),
-updates `api/openapi.yaml`, and regenerates `lib/getstream/agents/generated/spec.rb`.
-
-To take the spec of a router release, run the script with its tag. The script writes
-`api/openapi.yaml` and `.spec-version` (the tag and its commit), and regenerates
-`lib/getstream/agents/generated/spec.rb`:
-
-```bash
-docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
-  ruby:4.0 sh -c "bundle install && script/update-spec accelerate-vX.Y.Z"
-```
-
-The live suite is opt-in and talks to a running router:
-
-```bash
-docker run --rm -v "$PWD:/repo" -v va-ruby-bundle:/usr/local/bundle -w /repo \
-  -e STREAM_AGENTS_URL=http://host.docker.internal:8091 ruby:4.0 sh -c "bundle install && bundle exec rake live"
-```
-
-It holds real conversations, so it spends the deployment's token allowance.
+Apache 2.0. See [LICENSE](LICENSE).
