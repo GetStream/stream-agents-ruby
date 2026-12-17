@@ -423,7 +423,7 @@ class TestFolder < Minitest::Test
                    "s5" => "0xwallet", "s6" => "1_000", "s7" => "1:20", "s8" => "2024-01-01",
                    "s9" => "2001-12-14t21:59:43.10-05:00", "list" => [1, "a", true], "nested" => { "k" => "v" },
                    "7" => "seven" }, parameters)
-    # 1000.0 == 1000 in Ruby, so assert_equal alone does not see the class.
+    # In Ruby, 1000.0 == 1000, so assert_equal alone does not compare the class.
     assert_equal [Integer, Integer, Integer, Float], parameters.values_at("i", "o", "h", "x").map(&:class)
   end
 

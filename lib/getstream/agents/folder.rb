@@ -272,8 +272,8 @@ module GetStream
       # misspelled llm that goes quietly is a config running on a model the file does not
       # name.
       def self.declare(raw, file = AGENT_FILE)
-        # A plain date in a tool definition's parameters is text, which the node reader reads, so
-        # Date and Time must not stop the load.
+        # safe_load reads a plain date as a Date, also in the parameters of a tool definition. The node reader reads the
+        # same date as text. Date and Time are permitted so that the load does not stop.
         parsed = Psych.safe_load(raw, permitted_classes: [Date, Time], aliases: true) || {}
         raise ConfigurationError, "#{file} should be a mapping of settings" unless parsed.is_a?(Hash)
 
@@ -283,8 +283,8 @@ module GetStream
           raise ConfigurationError, "#{file}: #{unknown.join(", ")} is not a setting; #{SETTINGS.join(", ")} are"
         end
 
-        # The tool definitions are read from the nodes, which keep the text as written, the style
-        # and the tag of each scalar. safe_load gives YAML 1.1 types, where yes is true.
+        # The code reads the tool definitions from the nodes. A node stores the text as written, the style and the tag
+        # of its scalar. safe_load gives YAML 1.1 types. In YAML 1.1, yes is true.
         nodes = parsed.empty? ? {} : written_fields(unalias(Psych.parse(raw).root))
         settings = parsed.to_h do |key, value|
           key = key.to_s
@@ -478,8 +478,8 @@ module GetStream
         raise ConfigurationError, "#{file}: tool group #{name.inspect}: #{TOOL_OUTPUT_RETENTION_FORM}#{shown}"
       end
 
-      # One definition for each function of the group that a device runs. The router checks that
-      # each name is in the group's tools, and the size of each value.
+      # Reads one definition for each function of the group that a device runs. The router checks that each name is in
+      # the tools of the group. The router also checks the size of each value.
       def self.tool_definitions(node, group, file)
         return nil if unset?(node) || (node.is_a?(Psych::Nodes::Sequence) && node.children.empty?)
         unless node.is_a?(Psych::Nodes::Sequence)
@@ -523,7 +523,7 @@ module GetStream
           "approval" => (tool_approval(approval, name, file) if approval.is_a?(Psych::Nodes::Mapping)) }.compact
       end
 
-      # approval: {} is sent as {}; the router refuses an approval with no title.
+      # The sync sends approval: {} as {}. The router refuses an approval with no title.
       def self.tool_approval(node, name, file)
         fields = written_fields(node)
         unknown = (fields.keys - TOOL_APPROVAL_KEYS).min
@@ -532,7 +532,7 @@ module GetStream
         TOOL_APPROVAL_KEYS.to_h { |key| [key, written_text(fields[key], "approval #{key}", name, file)] }.compact
       end
 
-      # The text of a scalar as written, or nil when it is not set. A list or a mapping is refused.
+      # Returns the text of a scalar as written, or nil when the scalar is not set. Refuses a list or a mapping.
       def self.written_text(node, label, name, file)
         return nil if unset?(node)
         return node.value if node.is_a?(Psych::Nodes::Scalar)
@@ -540,9 +540,9 @@ module GetStream
         raise ConfigurationError, "#{file}: tool definition \"#{name}\": #{label} must be text"
       end
 
-      # A JSON Schema as the sync sends it, with the types of the YAML 1.2 core schema: a quoted
-      # or !!str scalar is a string, and so is a plain scalar that is not a null, a boolean or a
-      # number.
+      # Converts a node of a JSON Schema to the value that the sync sends. The conversion uses the types of the YAML
+      # 1.2 core schema. A quoted scalar or a !!str scalar is a string. A plain scalar is a string when it is not a
+      # null, a boolean or a number.
       def self.json_value(node)
         case node
         when Psych::Nodes::Mapping then written_fields(node).transform_values { |value| json_value(value) }
@@ -567,13 +567,14 @@ module GetStream
         end
       end
 
-      # The settings of a mapping node by the text of their keys. A key that is not a scalar has
-      # the text "". When a key is repeated, the last one wins, as in safe_load.
+      # Returns the pairs of a mapping node as a hash. Each hash key is the text of the key node. A key that is not a
+      # scalar has the text "". If a key occurs more than once, the last value replaces the earlier values, as in
+      # safe_load.
       def self.written_fields(node)
         node.children.each_slice(2).to_h { |key, value| [key.is_a?(Psych::Nodes::Scalar) ? key.value : "", value] }
       end
 
-      # Left out, a plain null or an empty text.
+      # Returns true for a node that is left out, a plain null or an empty text.
       def self.unset?(node)
         node.nil? || (node.is_a?(Psych::Nodes::Scalar) && (node.value.empty? || plain_null?(node)))
       end

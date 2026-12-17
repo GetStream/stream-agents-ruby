@@ -766,7 +766,7 @@ class TestAgent < LocalRouterTest
     JSON
   end
 
-  def test_sync_sends_an_empty_parameters_object_as_one
+  def test_sync_sends_empty_parameters_as_an_empty_object
     request = sync_declaring("tools:\n  - name: device\n    tools: [get_location]\n    definitions:\n" \
                              "      - {name: get_location, description: Where the person is., parameters: {}}\n")
 
