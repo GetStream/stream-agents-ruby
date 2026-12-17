@@ -320,6 +320,17 @@ class TestFolder < Minitest::Test
                   { "name" => "notes", "tools" => ["a"] }], VA::Folder.load(@root).settings["tools"]
   end
 
+  def test_tool_groups_that_use_an_alias_load
+    write("agent.yaml", "name: jean\ntools:\n" \
+                        "  - name: &n orders\n    loading: &l summary\n    output_retention: &r 30d\n    tools: &t [&x billing]\n" \
+                        "  - name: *x\n    loading: *l\n    output_retention: *r\n    tools: [*n]\n" \
+                        "  - name: refunds\n    tools: *t\n")
+
+    assert_equal [{ "name" => "orders", "tools" => ["billing"], "loading" => "summary", "output_retention" => "30d" },
+                  { "name" => "billing", "tools" => ["orders"], "loading" => "summary", "output_retention" => "30d" },
+                  { "name" => "refunds", "tools" => ["billing"] }], VA::Folder.load(@root).settings["tools"]
+  end
+
   # The router checks the range of output_retention. The SDK checks only its form.
   def test_an_output_retention_of_the_right_form_loads
     %w[none 3651d].each do |retention|

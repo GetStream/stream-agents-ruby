@@ -266,7 +266,7 @@ module GetStream
       # misspelled llm that goes quietly is a config running on a model the file does not
       # name.
       def self.declare(raw, file = AGENT_FILE)
-        parsed = Psych.safe_load(raw, aliases: false) || {}
+        parsed = Psych.safe_load(raw, aliases: true) || {}
         raise ConfigurationError, "#{file} should be a mapping of settings" unless parsed.is_a?(Hash)
 
         refuse_plugins(parsed, file)
