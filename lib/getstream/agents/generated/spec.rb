@@ -986,6 +986,12 @@ module GetStream
           body: nil, body_required: false,
           socket: false, client_accessible: false
         }.freeze,
+        "listCreditsByDay" => {
+          method: :get, path: "/v1/manage/credits",
+          path_params: [].freeze, query: %w[from to limit cursor].freeze,
+          body: nil, body_required: false,
+          socket: false, client_accessible: false
+        }.freeze,
         "listCustomModels" => {
           method: :get, path: "/v1/agents/models",
           path_params: [].freeze, query: %w[limit cursor].freeze,
@@ -1157,6 +1163,12 @@ module GetStream
         "listTeams" => {
           method: :get, path: "/v1/teams",
           path_params: [].freeze, query: %w[app_id].freeze,
+          body: nil, body_required: false,
+          socket: false, client_accessible: false
+        }.freeze,
+        "listUsageByDay" => {
+          method: :get, path: "/v1/manage/usage",
+          path_params: [].freeze, query: %w[from to organization_tier limit cursor].freeze,
           body: nil, body_required: false,
           socket: false, client_accessible: false
         }.freeze,
@@ -2348,8 +2360,8 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "Connector" => {
-          properties: %w[bound_by category channel client created_at custom description id identity inputs name owner_email provider_app rate_limit_per redirect_uri refresh_ttl_seconds revision revoke_on_delete sandbox schemes scope_subset scopes scopes_narrowable sensitive setup sources sync_hash tool_sources].freeze,
-          required: %w[id revision name custom schemes inputs scopes sources client channel created_at].freeze, open: false
+          properties: %w[bound_by category channel client created_at custom description id identity inputs name owner_email owners provider_app rate_limit_per redirect_uri refresh_ttl_seconds revision revoke_on_delete sandbox schemes scope_subset scopes scopes_narrowable sensitive setup sources sync_hash tool_sources].freeze,
+          required: %w[id revision name custom schemes owners inputs scopes sources client channel created_at].freeze, open: false
         }.freeze,
         "ConnectorAuditCredential" => {
           properties: %w[access_expires_at access_fingerprint previous_access_fingerprint previous_refresh_fingerprint refresh_expires_at refresh_fingerprint rotated].freeze,
@@ -2514,6 +2526,14 @@ module GetStream
         "CreateSipTrunkRequest" => {
           properties: %w[codecs host late_offer name password port transport username].freeze,
           required: [].freeze, open: false
+        }.freeze,
+        "CreditDay" => {
+          properties: %w[amount_micros day entries kind organization_id].freeze,
+          required: %w[organization_id day kind amount_micros entries].freeze, open: false
+        }.freeze,
+        "CreditDayPage" => {
+          properties: %w[has_more items next_cursor].freeze,
+          required: %w[items has_more].freeze, open: false
         }.freeze,
         "CreditEntry" => {
           properties: %w[amount_micros created_at id kind reference].freeze,
@@ -3448,7 +3468,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "TtsOptions" => {
-          properties: %w[chunk_schedule data_policy emotion format languages overwrites pronunciations providers similarity speed stability style target voice volume].freeze,
+          properties: %w[data_policy emotion format languages overwrites pronunciations providers similarity speed stability style target voice volume].freeze,
           required: [].freeze, open: false
         }.freeze,
         "TurnStatsBucket" => {
@@ -3482,6 +3502,14 @@ module GetStream
         "UpsertOrganizationRequest" => {
           properties: %w[name tier].freeze,
           required: %w[name].freeze, open: false
+        }.freeze,
+        "UsageDay" => {
+          properties: %w[app_id audio_ms byok cache_write_input_tokens cached_input_tokens characters charged_micros day input_tokens meter model organization_id organization_tier output_tokens provider requests vendor_cost_micros].freeze,
+          required: %w[organization_id app_id day meter provider model byok organization_tier charged_micros vendor_cost_micros input_tokens cached_input_tokens cache_write_input_tokens output_tokens audio_ms characters requests].freeze, open: false
+        }.freeze,
+        "UsageDayPage" => {
+          properties: %w[has_more items next_cursor].freeze,
+          required: %w[items has_more].freeze, open: false
         }.freeze,
         "UsageEvent" => {
           properties: %w[agent_id app_id attributes billable call_id cost_micros error_code label meter model occurred_at origin provider purpose quantities session_id sku success tags team usage_categories usage_id user_id].freeze,
