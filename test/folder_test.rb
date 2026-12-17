@@ -428,9 +428,11 @@ class TestFolder < Minitest::Test
   end
 
   def test_an_agent_yaml_with_only_comments_loads
-    write("agent.yaml", "# jean, to be written\n")
+    ["# jean, to be written\n", "---\n# jean, to be written\n", "~\n"].each do |declared|
+      write("agent.yaml", declared)
 
-    assert_equal({}, VA::Folder.load(@root).settings)
+      assert_equal({}, VA::Folder.load(@root).settings, declared)
+    end
   end
 
   def test_tool_groups_are_read_and_an_empty_setting_is_left_out

@@ -285,8 +285,7 @@ module GetStream
 
         # The tool definitions are read from the nodes, which keep the text as written, the style
         # and the tag of each scalar. safe_load gives YAML 1.1 types, where yes is true.
-        written = Psych.parse(raw)
-        nodes = written ? written_fields(unalias(written.root)) : {}
+        nodes = parsed.empty? ? {} : written_fields(unalias(Psych.parse(raw).root))
         settings = parsed.to_h do |key, value|
           key = key.to_s
           [key, setting(key, value, file, nodes[key])]
