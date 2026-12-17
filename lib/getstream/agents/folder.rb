@@ -434,7 +434,9 @@ module GetStream
         raise ConfigurationError, "#{file}: a tool group is a mapping with a name and its tools" unless group.is_a?(Hash)
 
         fields = group.transform_keys(&:to_s)
-        unknown = (fields.keys - TOOL_GROUP_KEYS).min
+        # The keys come from the node, because safe_load applies a merge key (<<). The Go, .NET
+        # and Rust readers refuse a merge key in a tool group.
+        unknown = (written_fields(node).keys - TOOL_GROUP_KEYS).min
         raise ConfigurationError, "#{file}: unknown tool group setting: #{unknown}" if unknown
 
         name = tool_group_name(fields["name"], file)

@@ -268,6 +268,8 @@ class TestFolder < Minitest::Test
         "a tool group is a mapping with a name and its tools",
       "tools:\n  - name: orders\n    tools: [a]\n    foo: 1\n" =>
         "unknown tool group setting: foo",
+      "tools:\n  - &g {name: orders, tools: [a]}\n  - <<: *g\n    name: billing\n" =>
+        "unknown tool group setting: <<",
       "tools:\n  - tools: [a]\n" =>
         "a tool group needs a name",
       "tools:\n  - name: Orders\n    tools: [a]\n" =>
