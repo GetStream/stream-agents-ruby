@@ -142,7 +142,7 @@ module GetStream
       SETTING_STRINGS = %w[name description mode stt tts sts voice llm harness subagent search sandbox].freeze
       SETTING_LISTS = %w[keyterms].freeze
       SETTINGS = (SETTING_STRINGS + SETTING_LISTS +
-                  %w[greeting tags video dispatch connectors sandbox_options floor_control]).freeze
+                  %w[greeting tags video dispatch connectors tools sandbox_options floor_control]).freeze
       SANDBOX_LISTS = %w[setup allowed_domains network_allow_list].freeze
       SANDBOX_SIZES = %w[cpu memory_gb disk_gb].freeze
       SANDBOX_KEYS = (SANDBOX_LISTS + SANDBOX_SIZES + %w[image timeout network]).freeze
@@ -152,6 +152,12 @@ module GetStream
       FLOOR_CONTROL_KEYS = %w[model max_wait_ms].freeze
       PAGE_KEYS = %w[url title description refresh_hours].freeze
       CONNECTOR_KEYS = %w[name connector tools connection required].freeze
+      TOOL_GROUP_KEYS = %w[name tools loading output_retention].freeze
+      TOOL_LOADINGS = %w[full summary deferred].freeze
+      TOOL_GROUP_NAME = /\A[a-z][a-z0-9_-]{0,62}\z/
+      TOOL_OUTPUT_RETENTION = /\A(none|[1-9][0-9]*[hd])\z/
+      TOOL_GROUP_NAME_FORM = "name is a lowercase letter, then up to 62 lowercase letters, digits, - or _"
+      TOOL_OUTPUT_RETENTION_FORM = "output_retention is none, a number of hours such as 12h, or a number of days such as 30d"
       SIMULATION_STRINGS = %w[name scenario assertion mode caller_target judge_target caller_stt caller_tts
                               caller_voice].freeze
       SIMULATION_INTEGERS = %w[variations max_turns].freeze
@@ -311,6 +317,7 @@ module GetStream
         when "video" then video(value, file)
         when "dispatch" then dispatch(value, file)
         when "connectors" then connectors(value, file)
+        when "tools" then tools(value, file)
         when "sandbox_options" then sandbox_options(value, file)
         when "floor_control" then floor_control(value, file)
         end
@@ -395,6 +402,68 @@ module GetStream
         raise ConfigurationError, "#{file}: connectors must be a list" unless value.is_a?(Array)
 
         value.map { |entry| connector(entry, file) }
+      end
+
+      # The groups of SDK functions the agent may call. The mapping tools was before groups is
+      # refused with where each of its settings went. Only the form is checked here: the range of
+      # output_retention, and names used twice, are the router's to refuse.
+      def self.tools(value, file)
+        if value.is_a?(Hash)
+          raise ConfigurationError,
+                "#{file}: tools is a list of groups, each with a name and its tools, such as " \
+                "- {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now " \
+                "loading: summary, and output_retention moves onto each group and connector"
+        end
+        raise ConfigurationError, "#{file}: tools must be a list of groups" unless value.is_a?(Array)
+
+        value.map { |group| tool_group(group, file) }
+      end
+
+      def self.tool_group(group, file)
+        raise ConfigurationError, "#{file}: a tool group is a mapping with a name and its tools" unless group.is_a?(Hash)
+
+        fields = group.transform_keys(&:to_s)
+        unknown = (fields.keys - TOOL_GROUP_KEYS).min
+        raise ConfigurationError, "#{file}: unknown tool group setting: #{unknown}" if unknown
+
+        name = tool_group_name(fields["name"], file)
+        tools = fields["tools"]
+        raise ConfigurationError, "#{file}: tool group #{name.inspect} names no tools" unless tools.is_a?(Array) && !tools.empty?
+        unless tools.all?(String)
+          raise ConfigurationError, "#{file}: tool group #{name.inspect} should name its tools as text"
+        end
+
+        { "name" => name, "tools" => tools,
+          "loading" => tool_loading(fields["loading"], name, file),
+          "output_retention" => tool_output_retention(fields["output_retention"], name, file) }.compact
+      end
+
+      def self.tool_group_name(name, file)
+        raise ConfigurationError, "#{file}: a tool group needs a name" if name.nil? || name == ""
+        return name if name.is_a?(String) && name.match?(TOOL_GROUP_NAME)
+
+        if name.is_a?(Hash) || name.is_a?(Array)
+          raise ConfigurationError, "#{file}: a tool group #{TOOL_GROUP_NAME_FORM}"
+        end
+
+        raise ConfigurationError, "#{file}: tool group \"#{name}\": #{TOOL_GROUP_NAME_FORM}"
+      end
+
+      # A loading or output_retention that is null or empty is left out, so the router's default applies.
+      def self.tool_loading(loading, name, file)
+        return nil if loading.nil? || loading == ""
+        return loading if TOOL_LOADINGS.include?(loading)
+
+        shown = loading.is_a?(Hash) || loading.is_a?(Array) ? "" : ", not \"#{loading}\""
+        raise ConfigurationError, "#{file}: tool group #{name.inspect}: loading is #{TOOL_LOADINGS.join(", ")}#{shown}"
+      end
+
+      def self.tool_output_retention(retention, name, file)
+        return nil if retention.nil? || retention == ""
+        return retention if retention.is_a?(String) && retention.match?(TOOL_OUTPUT_RETENTION)
+
+        shown = retention.is_a?(Hash) || retention.is_a?(Array) ? "" : ", not \"#{retention}\""
+        raise ConfigurationError, "#{file}: tool group #{name.inspect}: #{TOOL_OUTPUT_RETENTION_FORM}#{shown}"
       end
 
       def self.connector(entry, file)

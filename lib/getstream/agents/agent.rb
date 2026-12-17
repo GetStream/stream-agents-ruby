@@ -380,6 +380,7 @@ module GetStream
           harness: presence(@harness) || presence(settings["harness"]),
           search: presence(settings["search"]), greeting: settings["greeting"],
           connectors: settings["connectors"]&.map { |entry| connector_binding(entry) },
+          tools: settings["tools"],
           keyterms: settings["keyterms"]&.then { |k| k unless k.empty? },
           video: video && { source: video["source"], max_frames: video["max_frames"] }.compact,
           dispatch: settings["dispatch"],

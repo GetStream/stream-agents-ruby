@@ -253,6 +253,82 @@ class TestFolder < Minitest::Test
                     "required" => true }], folder.settings["connectors"]
   end
 
+  # The same rows, with the same reasons, as in every other SDK.
+  def test_a_tool_group_the_file_cannot_read_is_refused_with_its_reason
+    {
+      "tools:\n  progressive: true\n" =>
+        "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector",
+      "tools: {}\n" =>
+        "tools is a list of groups, each with a name and its tools, such as - {name: booking, loading: full, tools: [lookup_booking]}; progressive: true is now loading: summary, and output_retention moves onto each group and connector",
+      "tools: lookup_order\n" =>
+        "tools must be a list of groups",
+      "tools:\n  - lookup_order\n" =>
+        "a tool group is a mapping with a name and its tools",
+      "tools:\n  - ~\n" =>
+        "a tool group is a mapping with a name and its tools",
+      "tools:\n  - name: orders\n    tools: [a]\n    foo: 1\n" =>
+        "unknown tool group setting: foo",
+      "tools:\n  - name: orders\n    tools: [a]\n    definitions: []\n" =>
+        "unknown tool group setting: definitions",
+      "tools:\n  - tools: [a]\n" =>
+        "a tool group needs a name",
+      "tools:\n  - name: Orders\n    tools: [a]\n" =>
+        'tool group "Orders": name is a lowercase letter, then up to 62 lowercase letters, digits, - or _',
+      "tools:\n  - name: 7\n    tools: [a]\n" =>
+        'tool group "7": name is a lowercase letter, then up to 62 lowercase letters, digits, - or _',
+      "tools:\n  - name: {a: b}\n    tools: [a]\n" =>
+        "a tool group name is a lowercase letter, then up to 62 lowercase letters, digits, - or _",
+      "tools:\n  - name: orders\n" =>
+        'tool group "orders" names no tools',
+      "tools:\n  - name: orders\n    tools: []\n" =>
+        'tool group "orders" names no tools',
+      "tools:\n  - name: orders\n    tools: a\n" =>
+        'tool group "orders" names no tools',
+      "tools:\n  - name: orders\n    tools: [{a: b}]\n" =>
+        'tool group "orders" should name its tools as text',
+      "tools:\n  - name: orders\n    tools: [1]\n" =>
+        'tool group "orders" should name its tools as text',
+      "tools:\n  - name: orders\n    tools: [~]\n" =>
+        'tool group "orders" should name its tools as text',
+      "tools:\n  - name: orders\n    loading: eager\n    tools: [a]\n" =>
+        'tool group "orders": loading is full, summary, deferred, not "eager"',
+      "tools:\n  - name: orders\n    output_retention: 30\n    tools: [a]\n" =>
+        'tool group "orders": output_retention is none, a number of hours such as 12h, or a number of days such as 30d, not "30"',
+      "tools:\n  - name: orders\n    output_retention: 30m\n    tools: [a]\n" =>
+        'tool group "orders": output_retention is none, a number of hours such as 12h, or a number of days such as 30d, not "30m"',
+      "tools:\n  - name: orders\n    output_retention: 0h\n    tools: [a]\n" =>
+        'tool group "orders": output_retention is none, a number of hours such as 12h, or a number of days such as 30d, not "0h"',
+      "tools:\n  - name: orders\n    output_retention: [a]\n    tools: [a]\n" =>
+        'tool group "orders": output_retention is none, a number of hours such as 12h, or a number of days such as 30d'
+    }.each do |yaml, reason|
+      write("agent.yaml", "name: jean\n#{yaml}")
+
+      error = assert_raises(VA::ConfigurationError, yaml) { VA::Folder.load(@root) }
+
+      assert error.message.end_with?("agent.yaml: #{reason}"), error.message
+    end
+  end
+
+  def test_tool_groups_are_read_and_an_empty_setting_is_left_out
+    write("agent.yaml", "name: jean\ntools:\n  - name: orders\n    tools: [lookup_order]\n" \
+                        "  - name: billing\n    loading: summary\n    output_retention: 30d\n    tools: [refund, invoice]\n" \
+                        "  - name: notes\n    loading: ~\n    output_retention: ~\n    tools: [a]\n")
+
+    assert_equal [{ "name" => "orders", "tools" => ["lookup_order"] },
+                  { "name" => "billing", "tools" => %w[refund invoice], "loading" => "summary",
+                    "output_retention" => "30d" },
+                  { "name" => "notes", "tools" => ["a"] }], VA::Folder.load(@root).settings["tools"]
+  end
+
+  # The range of output_retention is the router's to check, not the file's.
+  def test_an_output_retention_of_the_right_form_loads
+    %w[none 3651d].each do |retention|
+      write("agent.yaml", "name: jean\ntools:\n  - name: orders\n    output_retention: #{retention}\n    tools: [a]\n")
+
+      assert_equal retention, VA::Folder.load(@root).settings["tools"].first["output_retention"], retention
+    end
+  end
+
   def test_a_connector_the_file_cannot_bind_is_refused_with_its_reason
     {
       "connectors:\n  - \n" => "a connector needs a name",

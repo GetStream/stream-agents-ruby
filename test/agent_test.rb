@@ -713,6 +713,32 @@ class TestAgent < LocalRouterTest
                     "required" => false, "connection" => { "type" => "session" } }], request["connectors"]
   end
 
+  def test_sync_sends_the_tool_groups_agent_yaml_declares
+    request = sync_declaring(<<~YAML)
+      tools:
+        - name: orders
+          tools: [lookup_order]
+        - name: billing
+          loading: summary
+          output_retention: 30d
+          tools: [refund, invoice]
+    YAML
+
+    assert_equal [{ "name" => "orders", "tools" => ["lookup_order"] },
+                  { "name" => "billing", "loading" => "summary", "output_retention" => "30d",
+                    "tools" => %w[refund invoice] }], request["tools"]
+  end
+
+  def test_sync_without_tools_sends_none
+    ["", "tools:\n"].each do |declared|
+      refute sync_declaring(declared).key?("tools"), declared
+    end
+  end
+
+  def test_sync_sends_an_empty_tools_list_to_clear_the_stored_groups
+    assert_equal [], sync_declaring("tools: []\n")["tools"]
+  end
+
   def test_sync_sends_an_empty_connectors_list_so_the_stored_bindings_are_cleared
     assert_equal [], sync_declaring("connectors: []\n")["connectors"]
   end
