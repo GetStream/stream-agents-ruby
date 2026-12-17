@@ -253,7 +253,7 @@ class TestFolder < Minitest::Test
                     "required" => true }], folder.settings["connectors"]
   end
 
-  # The same rows, with the same reasons, as in every other SDK.
+  # Every SDK refuses these rows with the same reasons.
   def test_a_tool_group_the_file_cannot_read_is_refused_with_its_reason
     {
       "tools:\n  progressive: true\n" =>
@@ -320,7 +320,7 @@ class TestFolder < Minitest::Test
                   { "name" => "notes", "tools" => ["a"] }], VA::Folder.load(@root).settings["tools"]
   end
 
-  # The range of output_retention is the router's to check, not the file's.
+  # The router checks the range of output_retention. The SDK checks only its form.
   def test_an_output_retention_of_the_right_form_loads
     %w[none 3651d].each do |retention|
       write("agent.yaml", "name: jean\ntools:\n  - name: orders\n    output_retention: #{retention}\n    tools: [a]\n")

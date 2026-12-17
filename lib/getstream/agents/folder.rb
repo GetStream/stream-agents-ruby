@@ -404,9 +404,9 @@ module GetStream
         value.map { |entry| connector(entry, file) }
       end
 
-      # The groups of SDK functions the agent may call. The mapping tools was before groups is
-      # refused with where each of its settings went. Only the form is checked here: the range of
-      # output_retention, and names used twice, are the router's to refuse.
+      # The groups of SDK functions that the agent can call. The old tools mapping is refused, and
+      # the refusal tells where each of its settings moved. This code checks only the form. The
+      # router checks the range of output_retention and the names that two groups use.
       def self.tools(value, file)
         if value.is_a?(Hash)
           raise ConfigurationError,
