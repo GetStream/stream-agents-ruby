@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "date"
 require "digest"
 require "json"
 require "psych"
@@ -152,12 +153,17 @@ module GetStream
       FLOOR_CONTROL_KEYS = %w[model max_wait_ms].freeze
       PAGE_KEYS = %w[url title description refresh_hours].freeze
       CONNECTOR_KEYS = %w[name connector tools connection required].freeze
-      TOOL_GROUP_KEYS = %w[name tools loading output_retention].freeze
+      TOOL_GROUP_KEYS = %w[name tools loading output_retention definitions].freeze
+      TOOL_DEFINITION_KEYS = %w[name description parameters display_title approval].freeze
+      TOOL_APPROVAL_KEYS = %w[title message reason_argument allow_title decline_title].freeze
       TOOL_LOADINGS = %w[full summary deferred].freeze
       TOOL_GROUP_NAME = /\A[a-z][a-z0-9_-]{0,62}\z/
       TOOL_OUTPUT_RETENTION = /\A(none|[1-9][0-9]*[hd])\z/
       TOOL_GROUP_NAME_FORM = "name is a lowercase letter, then up to 62 lowercase letters, digits, - or _"
       TOOL_OUTPUT_RETENTION_FORM = "output_retention is none, a number of hours such as 12h, or a number of days such as 30d"
+      YAML_STRING_TAG = "tag:yaml.org,2002:str"
+      YAML_NULLS = ["", "~", "null", "Null", "NULL"].freeze
+      YAML_FLOAT = /\A[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?\z/
       SIMULATION_STRINGS = %w[name scenario assertion mode caller_target judge_target caller_stt caller_tts
                               caller_voice].freeze
       SIMULATION_INTEGERS = %w[variations max_turns].freeze
@@ -266,7 +272,9 @@ module GetStream
       # misspelled llm that goes quietly is a config running on a model the file does not
       # name.
       def self.declare(raw, file = AGENT_FILE)
-        parsed = Psych.safe_load(raw, aliases: true) || {}
+        # safe_load reads a plain date as a Date, also in the parameters of a tool definition. The node reader reads the
+        # same date as text. Date and Time are permitted so that the load does not stop.
+        parsed = Psych.safe_load(raw, permitted_classes: [Date, Time], aliases: true) || {}
         raise ConfigurationError, "#{file} should be a mapping of settings" unless parsed.is_a?(Hash)
 
         refuse_plugins(parsed, file)
@@ -275,9 +283,12 @@ module GetStream
           raise ConfigurationError, "#{file}: #{unknown.join(", ")} is not a setting; #{SETTINGS.join(", ")} are"
         end
 
+        # The code reads the tool definitions from the nodes. A node stores the text as written, the style and the tag
+        # of its scalar. safe_load gives YAML 1.1 types. In YAML 1.1, yes is true.
+        nodes = parsed.empty? ? {} : written_fields(unalias(Psych.parse(raw).root))
         settings = parsed.to_h do |key, value|
           key = key.to_s
-          [key, setting(key, value, file)]
+          [key, setting(key, value, file, nodes[key])]
         end
         settings
       rescue Psych::Exception => e
@@ -295,7 +306,7 @@ module GetStream
               "so name the provider under connectors"
       end
 
-      def self.setting(key, value, file)
+      def self.setting(key, value, file, node)
         return value if value.nil?
 
         case key
@@ -317,7 +328,7 @@ module GetStream
         when "video" then video(value, file)
         when "dispatch" then dispatch(value, file)
         when "connectors" then connectors(value, file)
-        when "tools" then tools(value, file)
+        when "tools" then tools(value, file, node)
         when "sandbox_options" then sandbox_options(value, file)
         when "floor_control" then floor_control(value, file)
         end
@@ -407,7 +418,7 @@ module GetStream
       # The groups of SDK functions that the agent can call. The old tools mapping is refused, and
       # the refusal tells where each of its settings moved. This code checks only the form. The
       # router checks the range of output_retention and the names that two groups use.
-      def self.tools(value, file)
+      def self.tools(value, file, node)
         if value.is_a?(Hash)
           raise ConfigurationError,
                 "#{file}: tools is a list of groups, each with a name and its tools, such as " \
@@ -416,14 +427,16 @@ module GetStream
         end
         raise ConfigurationError, "#{file}: tools must be a list of groups" unless value.is_a?(Array)
 
-        value.map { |group| tool_group(group, file) }
+        value.zip(node.children).map { |group, written| tool_group(group, file, written) }
       end
 
-      def self.tool_group(group, file)
+      def self.tool_group(group, file, node)
         raise ConfigurationError, "#{file}: a tool group is a mapping with a name and its tools" unless group.is_a?(Hash)
 
         fields = group.transform_keys(&:to_s)
-        unknown = (fields.keys - TOOL_GROUP_KEYS).min
+        # The keys come from the node, because safe_load applies a merge key (<<). The Go, .NET
+        # and Rust readers refuse a merge key in a tool group.
+        unknown = (written_fields(node).keys - TOOL_GROUP_KEYS).min
         raise ConfigurationError, "#{file}: unknown tool group setting: #{unknown}" if unknown
 
         name = tool_group_name(fields["name"], file)
@@ -435,7 +448,8 @@ module GetStream
 
         { "name" => name, "tools" => tools,
           "loading" => tool_loading(fields["loading"], name, file),
-          "output_retention" => tool_output_retention(fields["output_retention"], name, file) }.compact
+          "output_retention" => tool_output_retention(fields["output_retention"], name, file),
+          "definitions" => tool_definitions(written_fields(node)["definitions"], name, file) }.compact
       end
 
       def self.tool_group_name(name, file)
@@ -464,6 +478,120 @@ module GetStream
 
         shown = retention.is_a?(Hash) || retention.is_a?(Array) ? "" : ", not \"#{retention}\""
         raise ConfigurationError, "#{file}: tool group #{name.inspect}: #{TOOL_OUTPUT_RETENTION_FORM}#{shown}"
+      end
+
+      # Reads one definition for each function of the group that a device runs. The router checks that each name is in
+      # the tools of the group. The router also checks the size of each value.
+      def self.tool_definitions(node, group, file)
+        return nil if unset?(node) || (node.is_a?(Psych::Nodes::Sequence) && node.children.empty?)
+        unless node.is_a?(Psych::Nodes::Sequence)
+          raise ConfigurationError,
+                "#{file}: tool group #{group.inspect}: definitions must be a list, one mapping for each function"
+        end
+
+        node.children.map { |definition| tool_definition(definition, group, file) }
+      end
+
+      def self.tool_definition(node, group, file)
+        unless node.is_a?(Psych::Nodes::Mapping)
+          raise ConfigurationError,
+                "#{file}: tool group #{group.inspect}: a tool definition is a mapping with a name and a description"
+        end
+
+        fields = written_fields(node)
+        unknown = (fields.keys - TOOL_DEFINITION_KEYS).min
+        raise ConfigurationError, "#{file}: unknown tool definition setting: #{unknown}" if unknown
+
+        name = fields["name"]
+        if unset?(name) || !name.is_a?(Psych::Nodes::Scalar)
+          raise ConfigurationError, "#{file}: tool group #{group.inspect}: a tool definition needs a name"
+        end
+
+        name = name.value
+        description = written_text(fields["description"], "description", name, file)
+        display_title = written_text(fields["display_title"], "display_title", name, file)
+        parameters = fields["parameters"]
+        unless unset?(parameters) || parameters.is_a?(Psych::Nodes::Mapping)
+          raise ConfigurationError,
+                "#{file}: tool definition \"#{name}\": parameters must be a JSON Schema object, such as {type: object}"
+        end
+        approval = fields["approval"]
+        unless unset?(approval) || approval.is_a?(Psych::Nodes::Mapping)
+          raise ConfigurationError, "#{file}: tool definition \"#{name}\": approval must be a mapping with a title"
+        end
+
+        { "name" => name, "description" => description, "display_title" => display_title,
+          "parameters" => (json_value(parameters) if parameters.is_a?(Psych::Nodes::Mapping)),
+          "approval" => (tool_approval(approval, name, file) if approval.is_a?(Psych::Nodes::Mapping)) }.compact
+      end
+
+      # The sync sends approval: {} as {}. The router refuses an approval with no title.
+      def self.tool_approval(node, name, file)
+        fields = written_fields(node)
+        unknown = (fields.keys - TOOL_APPROVAL_KEYS).min
+        raise ConfigurationError, "#{file}: unknown approval setting: #{unknown}" if unknown
+
+        TOOL_APPROVAL_KEYS.to_h { |key| [key, written_text(fields[key], "approval #{key}", name, file)] }.compact
+      end
+
+      # Returns the text of a scalar as written, or nil when the scalar is not set. Refuses a list or a mapping.
+      def self.written_text(node, label, name, file)
+        return nil if unset?(node)
+        return node.value if node.is_a?(Psych::Nodes::Scalar)
+
+        raise ConfigurationError, "#{file}: tool definition \"#{name}\": #{label} must be text"
+      end
+
+      # Converts a node of a JSON Schema to the value that the sync sends. The conversion uses the types of the YAML
+      # 1.2 core schema. A quoted scalar or a !!str scalar is a string. A plain scalar is a string when it is not a
+      # null, a boolean or a number.
+      def self.json_value(node)
+        case node
+        when Psych::Nodes::Mapping then written_fields(node).transform_values { |value| json_value(value) }
+        when Psych::Nodes::Sequence then node.children.map { |child| json_value(child) }
+        else json_scalar(node)
+        end
+      end
+
+      def self.json_scalar(node)
+        text = node.value
+        return text if node.style != Psych::Nodes::Scalar::PLAIN || node.tag == YAML_STRING_TAG
+        return nil if YAML_NULLS.include?(text)
+
+        case text
+        when "true", "True", "TRUE" then true
+        when "false", "False", "FALSE" then false
+        when /\A0o[0-7]+\z/ then text[2..].to_i(8)
+        when /\A0x[0-9a-fA-F]+\z/ then text[2..].to_i(16)
+        when /\A[-+]?[0-9]+\z/ then Integer(text, 10)
+        when YAML_FLOAT then text.to_f
+        else text
+        end
+      end
+
+      # Returns the pairs of a mapping node as a hash. Each hash key is the text of the key node. A key that is not a
+      # scalar has the text "". If a key occurs more than once, the last value replaces the earlier values, as in
+      # safe_load.
+      def self.written_fields(node)
+        node.children.each_slice(2).to_h { |key, value| [key.is_a?(Psych::Nodes::Scalar) ? key.value : "", value] }
+      end
+
+      # Returns true for a node that is left out, a plain null or an empty text.
+      def self.unset?(node)
+        node.nil? || (node.is_a?(Psych::Nodes::Scalar) && (node.value.empty? || plain_null?(node)))
+      end
+
+      def self.plain_null?(node)
+        node.style == Psych::Nodes::Scalar::PLAIN && node.tag != YAML_STRING_TAG && YAML_NULLS.include?(node.value)
+      end
+
+      # Puts the node of its anchor in place of each alias, in document order, as safe_load does.
+      def self.unalias(node, anchors = {})
+        return anchors.fetch(node.anchor) if node.is_a?(Psych::Nodes::Alias)
+
+        anchors[node.anchor] = node if node.anchor
+        node.children&.map! { |child| unalias(child, anchors) }
+        node
       end
 
       def self.connector(entry, file)
