@@ -407,6 +407,26 @@ class TestFolder < Minitest::Test
                     "parameters" => { "type" => "object", "required" => ["purpose"] } }], tools[1]["definitions"]
   end
 
+  def test_tool_definition_parameters_have_their_yaml_types
+    write("agent.yaml", "#{DEFINITIONS_OF}#{ITEM}name: get_location\n        parameters:\n" \
+                        "          n: ~\n          e:\n          b1: true\n          b2: FALSE\n          i: 42\n" \
+                        "          neg: -3\n          o: 0o17\n          h: 0x1F\n          f: 1.5\n          x: 1e3\n" \
+                        "          d: .5\n          s1: \"7\"\n          s2: !!str true\n          s3: yes\n          s4: on\n" \
+                        "          s5: 0xwallet\n          s6: 1_000\n          s7: 1:20\n          s8: 2024-01-01\n" \
+                        "          s9: 2001-12-14t21:59:43.10-05:00\n" \
+                        "          list: [1, a, true]\n          nested: {k: v}\n          7: seven\n")
+
+    parameters = VA::Folder.load(@root).settings["tools"].first["definitions"].first["parameters"]
+
+    assert_equal({ "n" => nil, "e" => nil, "b1" => true, "b2" => false, "i" => 42, "neg" => -3, "o" => 15, "h" => 31,
+                   "f" => 1.5, "x" => 1000.0, "d" => 0.5, "s1" => "7", "s2" => "true", "s3" => "yes", "s4" => "on",
+                   "s5" => "0xwallet", "s6" => "1_000", "s7" => "1:20", "s8" => "2024-01-01",
+                   "s9" => "2001-12-14t21:59:43.10-05:00", "list" => [1, "a", true], "nested" => { "k" => "v" },
+                   "7" => "seven" }, parameters)
+    # 1000.0 == 1000 in Ruby, so assert_equal alone does not see the class.
+    assert_equal [Integer, Integer, Integer, Float], parameters.values_at("i", "o", "h", "x").map(&:class)
+  end
+
   def test_an_agent_yaml_with_only_comments_loads
     write("agent.yaml", "# jean, to be written\n")
 

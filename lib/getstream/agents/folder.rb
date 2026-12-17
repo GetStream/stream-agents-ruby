@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "date"
 require "digest"
 require "json"
 require "psych"
@@ -162,6 +163,7 @@ module GetStream
       TOOL_OUTPUT_RETENTION_FORM = "output_retention is none, a number of hours such as 12h, or a number of days such as 30d"
       YAML_STRING_TAG = "tag:yaml.org,2002:str"
       YAML_NULLS = ["", "~", "null", "Null", "NULL"].freeze
+      YAML_FLOAT = /\A[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?\z/
       SIMULATION_STRINGS = %w[name scenario assertion mode caller_target judge_target caller_stt caller_tts
                               caller_voice].freeze
       SIMULATION_INTEGERS = %w[variations max_turns].freeze
@@ -270,7 +272,9 @@ module GetStream
       # misspelled llm that goes quietly is a config running on a model the file does not
       # name.
       def self.declare(raw, file = AGENT_FILE)
-        parsed = Psych.safe_load(raw, aliases: true) || {}
+        # A plain date in a tool definition's parameters is text, which the node reader reads, so
+        # Date and Time must not stop the load.
+        parsed = Psych.safe_load(raw, permitted_classes: [Date, Time], aliases: true) || {}
         raise ConfigurationError, "#{file} should be a mapping of settings" unless parsed.is_a?(Hash)
 
         refuse_plugins(parsed, file)
@@ -537,12 +541,30 @@ module GetStream
         raise ConfigurationError, "#{file}: tool definition \"#{name}\": #{label} must be text"
       end
 
-      # A JSON Schema as the sync sends it.
+      # A JSON Schema as the sync sends it, with the types of the YAML 1.2 core schema: a quoted
+      # or !!str scalar is a string, and so is a plain scalar that is not a null, a boolean or a
+      # number.
       def self.json_value(node)
         case node
         when Psych::Nodes::Mapping then written_fields(node).transform_values { |value| json_value(value) }
         when Psych::Nodes::Sequence then node.children.map { |child| json_value(child) }
-        else plain_null?(node) ? nil : node.value
+        else json_scalar(node)
+        end
+      end
+
+      def self.json_scalar(node)
+        text = node.value
+        return text if node.style != Psych::Nodes::Scalar::PLAIN || node.tag == YAML_STRING_TAG
+        return nil if YAML_NULLS.include?(text)
+
+        case text
+        when "true", "True", "TRUE" then true
+        when "false", "False", "FALSE" then false
+        when /\A0o[0-7]+\z/ then text[2..].to_i(8)
+        when /\A0x[0-9a-fA-F]+\z/ then text[2..].to_i(16)
+        when /\A[-+]?[0-9]+\z/ then Integer(text, 10)
+        when YAML_FLOAT then text.to_f
+        else text
         end
       end
 
