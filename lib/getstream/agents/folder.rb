@@ -653,9 +653,10 @@ module GetStream
         raise ConfigurationError, "#{file}: connector #{name.inspect}: required should be true or false"
       end
 
-      # What the agent says as it joins: its text alone, or a mapping of text and a mode of exact,
-      # said word for word, or variation, which the model rewords on every call. A greeting that
-      # names no mode is a variation, as in the Go SDK. The router checks the mode.
+      # Reads the greeting that the agent says when it joins a call. The greeting is its text alone,
+      # or a mapping of text and mode. With the mode exact, the agent says the text word for word.
+      # With the mode variation, the model rewords the text on every call. If a greeting has no
+      # mode, the mode is variation, as in the Go SDK. The router checks the mode.
       def self.greeting(value, file)
         raise ConfigurationError, "#{file}: greeting should be its text, or a mapping of text and mode" if value.is_a?(Array)
         return { "text" => value.to_s, "mode" => "variation" } unless value.is_a?(Hash)
