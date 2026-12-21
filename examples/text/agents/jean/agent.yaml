@@ -5,7 +5,8 @@ name: jean
 # three built-in skills: think, recall and explain.
 #
 # To add a skill, add a Markdown file to agents/jean/skills/. Use the next line to select
-# the subagent. If you remove that line, Stream selects a subagent.
+# the subagent. If the agent has no subagent, Stream selects one. After a sync, if you remove
+# the next line, the subagent on Stream does not change.
 subagent: openai/gpt-5.6-sol
 tools:
   - name: weather

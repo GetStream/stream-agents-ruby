@@ -23,12 +23,8 @@ end
 
 # Send the question to the agent. Then print each part of the reply when it arrives.
 def ask(session, question)
-  session.responses.create(question).events do |event|
-    case event.kind
-    when "response_delta" then print event.text
-    when "responded" then puts unless event.pending_work && event.text.empty?
-    end
-  end
+  session.responses.create(question).text_stream { |part| print part }
+  puts
 rescue GetStream::Agents::RouterError => e
   warn "error: #{e.message}"
 end
