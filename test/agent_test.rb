@@ -630,6 +630,18 @@ class TestAgent < LocalRouterTest
     FileUtils.rm_rf(File.dirname(root))
   end
 
+  def test_sync_sends_a_greeting_as_text_with_mode_variation
+    root = folder
+    File.write(File.join(root, "agent.yaml"), "name: jean\ngreeting: Hello.\n")
+    @router.on(:post, "/v1/agents/sync", body: { "unchanged" => false })
+
+    VA::Agent.new(folder: root, client: client).sync
+
+    assert_equal({ "text" => "Hello.", "mode" => "variation" }, @router.last(:post, "/v1/agents/sync").json["greeting"])
+  ensure
+    FileUtils.rm_rf(File.dirname(root))
+  end
+
   def sync_declaring(yaml)
     root = folder
     File.write(File.join(root, "agent.yaml"), "name: jean\n#{yaml}")

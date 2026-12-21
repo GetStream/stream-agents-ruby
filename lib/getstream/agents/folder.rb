@@ -653,15 +653,20 @@ module GetStream
         raise ConfigurationError, "#{file}: connector #{name.inspect}: required should be true or false"
       end
 
-      # What the agent says as it joins: text, and a mode of exact, said word for word, or
-      # variation, which the model rewords on every call. The router checks the mode.
+      # Reads the greeting that the agent says when it joins a call. The greeting is a string, or a
+      # mapping with the keys text and mode. With the mode exact, the agent says the text word for word.
+      # With the mode variation, the model rewords the text on every call. If a greeting has no
+      # mode, the mode is variation, as in the Go SDK. The router checks the mode.
       def self.greeting(value, file)
-        raise ConfigurationError, "#{file}: greeting should be a mapping of text and mode" unless value.is_a?(Hash)
+        raise ConfigurationError, "#{file}: greeting must be a string, or a mapping with the keys \"text\" and \"mode\"" if value.is_a?(Array)
+        return { "text" => value.to_s, "mode" => "variation" } unless value.is_a?(Hash)
 
         unknown = value.keys.map(&:to_s) - GREETING_KEYS
         raise ConfigurationError, "#{file}: greeting has no #{unknown.join(", ")}" unless unknown.empty?
 
-        value.to_h { |key, setting| [key.to_s, setting&.to_s] }.compact
+        greeting = value.to_h { |key, setting| [key.to_s, setting&.to_s] }.compact
+        greeting["mode"] = "variation" if greeting["mode"].to_s.empty?
+        greeting
       end
 
       # What the agent leaves to the application's own dispatch worker, each "enabled" or

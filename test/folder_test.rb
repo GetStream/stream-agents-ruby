@@ -231,7 +231,7 @@ class TestFolder < Minitest::Test
   def test_a_declaration_key_nobody_knows_is_refused
     ["name: jean\nlmm: openai/gpt-5.6\n", "video:\n  max_frames: 9\n", "keyterms: Stream Agents\n",
      "dispatch:\n  sms: enabled\n", "speed: 1.1\n", "thinking_llm: llm-thinking\n", "agent_plugins: [linear]\n",
-     "user_plugins: [linear]\n", "plugin_events: [linear]\n", "progressive_tools: true\n", "greeting: Hello\n",
+     "user_plugins: [linear]\n", "plugin_events: [linear]\n", "progressive_tools: true\n",
      "greeting:\n  text: Hello\n  tone: warm\n", "sandbox_options:\n  memory: 4\n",
      "sandbox_options:\n  timeout: 2h\n", "sandbox_options:\n  cpu: two\n",
      "sandbox_options:\n  network: maybe\n", "end_of_turn:\n  max_wait_ms: 900\n",
@@ -240,6 +240,39 @@ class TestFolder < Minitest::Test
 
       assert_raises(VA::ConfigurationError, yaml) { VA::Folder.load(@root) }
     end
+  end
+
+  def test_a_greeting_as_text_has_mode_variation
+    write("agent.yaml", "name: jean\ngreeting: Hello\n")
+
+    assert_equal({ "text" => "Hello", "mode" => "variation" }, VA::Folder.load(@root).settings["greeting"])
+  end
+
+  def test_an_empty_greeting_has_empty_text
+    write("agent.yaml", "name: jean\ngreeting: \"\"\n")
+
+    assert_equal({ "text" => "", "mode" => "variation" }, VA::Folder.load(@root).settings["greeting"])
+  end
+
+  def test_a_greeting_without_mode_has_mode_variation
+    ["greeting:\n  text: Hello\n", "greeting:\n  text: Hello\n  mode: \"\"\n"].each do |yaml|
+      write("agent.yaml", "name: jean\n#{yaml}")
+
+      assert_equal({ "text" => "Hello", "mode" => "variation" }, VA::Folder.load(@root).settings["greeting"], yaml)
+    end
+  end
+
+  def test_a_greeting_with_no_value_is_nil
+    write("agent.yaml", "name: jean\ngreeting:\n")
+
+    assert_nil VA::Folder.load(@root).settings["greeting"]
+  end
+
+  def test_a_greeting_that_is_not_text_or_a_mapping_is_refused
+    write("agent.yaml", "name: jean\ngreeting: [Hello]\n")
+
+    refusal = assert_raises(VA::ConfigurationError) { VA::Folder.load(@root) }
+    assert_includes refusal.message, "greeting must be a string, or a mapping with the keys \"text\" and \"mode\""
   end
 
   def test_connectors_are_read_as_written
