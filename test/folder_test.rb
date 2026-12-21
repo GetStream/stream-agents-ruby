@@ -242,19 +242,19 @@ class TestFolder < Minitest::Test
     end
   end
 
-  def test_a_greeting_as_text_uses_mode_variation
+  def test_a_greeting_as_text_has_mode_variation
     write("agent.yaml", "name: jean\ngreeting: Hello\n")
 
     assert_equal({ "text" => "Hello", "mode" => "variation" }, VA::Folder.load(@root).settings["greeting"])
   end
 
-  def test_an_empty_greeting_gives_empty_text
+  def test_an_empty_greeting_has_empty_text
     write("agent.yaml", "name: jean\ngreeting: \"\"\n")
 
     assert_equal({ "text" => "", "mode" => "variation" }, VA::Folder.load(@root).settings["greeting"])
   end
 
-  def test_a_greeting_without_mode_uses_mode_variation
+  def test_a_greeting_without_mode_has_mode_variation
     ["greeting:\n  text: Hello\n", "greeting:\n  text: Hello\n  mode: \"\"\n"].each do |yaml|
       write("agent.yaml", "name: jean\n#{yaml}")
 
@@ -262,7 +262,7 @@ class TestFolder < Minitest::Test
     end
   end
 
-  def test_a_greeting_with_no_value_gives_no_greeting
+  def test_a_greeting_with_no_value_is_nil
     write("agent.yaml", "name: jean\ngreeting:\n")
 
     assert_nil VA::Folder.load(@root).settings["greeting"]
