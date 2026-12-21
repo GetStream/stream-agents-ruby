@@ -272,7 +272,7 @@ class TestFolder < Minitest::Test
     write("agent.yaml", "name: jean\ngreeting: [Hello]\n")
 
     refusal = assert_raises(VA::ConfigurationError) { VA::Folder.load(@root) }
-    assert_includes refusal.message, "greeting should be its text, or a mapping of text and mode"
+    assert_includes refusal.message, "greeting must be a string, or a mapping with the keys \"text\" and \"mode\""
   end
 
   def test_connectors_are_read_as_written
