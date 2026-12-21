@@ -1,0 +1,12 @@
+name: jean
+# On a call, Jean can send a difficult question to a skill. A subagent runs the skill.
+# The subagent is a second, slower model. At the same time, Jean continues to talk to the
+# caller. When the skill ends, Jean replies with the result of the skill. Each agent has
+# three built-in skills: think, recall and explain.
+#
+# To add a skill, add a Markdown file to agents/jean/skills/. Use the next line to select
+# the subagent. If you remove that line, Stream selects a subagent.
+subagent: openai/gpt-5.6-sol
+tools:
+  - name: weather
+    tools: [get_weather]

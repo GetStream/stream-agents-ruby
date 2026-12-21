@@ -3,6 +3,10 @@ Gemfile.lock
 /tmp/
 *.gem
 
+# Agent#sync writes this file into each agent directory. The file is local to the person who
+# ran the sync.
+.agent_sync
+
 # Credentials for the live tests
 .env
 .env.*
