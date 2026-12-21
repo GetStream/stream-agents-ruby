@@ -23,6 +23,7 @@ for text and voice agents.
 - [Documentation](https://getstream.io/agents/docs/?server=ruby): agents, sessions, tools,
   connectors and auth
 - [Tool calling and dispatch](https://getstream.io/agents/docs/tool-calling-and-dispatch/?server=ruby)
+- [Examples](https://github.com/GetStream/stream-agents-ruby#more-examples)
 - [Ruby SDK guide](https://getstream.io/agents/docs/ruby/?server=ruby)
 - [getstream.io/SKILL.md](https://getstream.io/SKILL.md): skills that teach Claude Code, Cursor
   or Codex to build with Stream
@@ -142,6 +143,13 @@ api = GetStream::Agents::Client.new
 token = api.create_user_token("user-42")
 puts token
 ```
+
+## More Examples
+
+- [text](https://github.com/GetStream/stream-agents-ruby/tree/main/examples/text): a text
+  agent that replies to your questions in the terminal.
+- [voice](https://github.com/GetStream/stream-agents-ruby/tree/main/examples/voice): a voice
+  agent that talks with you on a Stream call in your browser.
 
 ## What else is in the box
 
