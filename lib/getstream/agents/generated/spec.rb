@@ -1960,7 +1960,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "AgentCalls" => {
-          properties: %w[end_call press transfer].freeze,
+          properties: %w[end_call keypad press transfer].freeze,
           required: [].freeze, open: false
         }.freeze,
         "AgentChanges" => {
@@ -2072,7 +2072,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "AttachedNumber" => {
-          properties: %w[agent_config_id route_id sip_uri trunk_id].freeze,
+          properties: %w[agent_config_id route_id sip_password sip_uri sip_username trunk_id].freeze,
           required: %w[route_id sip_uri trunk_id].freeze, open: false
         }.freeze,
         "AudioSource" => {
@@ -2282,6 +2282,10 @@ module GetStream
         "CommandReceipt" => {
           properties: %w[assistant_message_id duplicate request_id state user_message_id].freeze,
           required: %w[assistant_message_id request_id duplicate state user_message_id].freeze, open: false
+        }.freeze,
+        "ConfirmConsentCommand" => {
+          properties: %w[authorization_id confirmation_code type].freeze,
+          required: %w[type authorization_id confirmation_code].freeze, open: false
         }.freeze,
         "ConnectChannelRequest" => {
           properties: %w[account_id challenge kind number signing token].freeze,
@@ -2727,6 +2731,10 @@ module GetStream
           properties: %w[length name type].freeze,
           required: %w[name type].freeze, open: false
         }.freeze,
+        "KeypadSettings" => {
+          properties: %w[enabled end_key wait_ms].freeze,
+          required: [].freeze, open: false
+        }.freeze,
         "KnowledgeDocument" => {
           properties: %w[source text].freeze,
           required: %w[source text].freeze, open: false
@@ -2816,7 +2824,7 @@ module GetStream
           required: %w[interval window_start window_end spent_micros baseline_micros on_grant].freeze, open: false
         }.freeze,
         "Limits" => {
-          properties: %w[channels low_balance_micros sandbox spend_hard_limit].freeze,
+          properties: %w[allowed_models channels low_balance_micros max_request_cost_micros sandbox spend_hard_limit].freeze,
           required: [].freeze, open: false
         }.freeze,
         "LinkChannelRequest" => {
@@ -2932,7 +2940,7 @@ module GetStream
           required: %w[status vendor_call_id].freeze, open: false
         }.freeze,
         "Policy" => {
-          properties: %w[allowed_models balance_warning_micros budget data_policy prompt_injection prompt_injection_fail_closed quota require_own_stream_app resume_history tags tool_output_retention].freeze,
+          properties: %w[allowed_models allowed_return_urls balance_warning_micros budget data_policy prompt_injection prompt_injection_fail_closed quota require_consent_confirmation require_own_stream_app resume_history tags tool_output_retention].freeze,
           required: [].freeze, open: false
         }.freeze,
         "PolicyDataPolicy" => {
@@ -2956,7 +2964,7 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "Price" => {
-          properties: %w[byok change description effective_at free local modality model provider rates region sku tiers when withdrawn].freeze,
+          properties: %w[byok effective_at free local modality model provider rates region sku tiers when].freeze,
           required: %w[free local modality provider model region].freeze, open: false
         }.freeze,
         "PriceChange" => {
@@ -3012,8 +3020,8 @@ module GetStream
           required: [].freeze, open: false
         }.freeze,
         "Prices" => {
-          properties: %w[at entries upcoming].freeze,
-          required: %w[at entries upcoming].freeze, open: false
+          properties: %w[at entries].freeze,
+          required: %w[at entries].freeze, open: false
         }.freeze,
         "Provider" => {
           properties: %w[benchmark description health languages model price provider realtime region supports tier usage_share voices].freeze,
@@ -3287,6 +3295,10 @@ module GetStream
           properties: %w[assertion cases config_id conversations error error_code failed finished_at id judge_target mode passed scenario simulation_id started_at state].freeze,
           required: %w[cases failed id passed simulation_id started_at state].freeze, open: false
         }.freeze,
+        "SipTransferDestination" => {
+          properties: %w[name sip_uri warm when].freeze,
+          required: %w[name sip_uri].freeze, open: false
+        }.freeze,
         "SipTrunk" => {
           properties: %w[codecs created_at has_password host id late_offer name port transport updated_at username].freeze,
           required: %w[codecs created_at has_password host id late_offer name port transport updated_at username].freeze, open: false
@@ -3464,7 +3476,7 @@ module GetStream
           required: %w[name number].freeze, open: false
         }.freeze,
         "TransferSettings" => {
-          properties: %w[destinations enabled].freeze,
+          properties: %w[destinations enabled sip_destinations].freeze,
           required: [].freeze, open: false
         }.freeze,
         "TtsOptions" => {
