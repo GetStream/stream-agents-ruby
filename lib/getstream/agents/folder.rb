@@ -143,7 +143,7 @@ module GetStream
       SETTING_STRINGS = %w[name description mode stt tts sts voice llm harness subagent search sandbox].freeze
       SETTING_LISTS = %w[keyterms].freeze
       SETTINGS = (SETTING_STRINGS + SETTING_LISTS +
-                  %w[greeting tags video dispatch connectors tools sandbox_options floor_control]).freeze
+                  %w[greeting tags video dispatch connectors tools agents sandbox_options floor_control]).freeze
       SANDBOX_LISTS = %w[setup allowed_domains network_allow_list].freeze
       SANDBOX_SIZES = %w[cpu memory_gb disk_gb].freeze
       SANDBOX_KEYS = (SANDBOX_LISTS + SANDBOX_SIZES + %w[image timeout network]).freeze
@@ -153,6 +153,7 @@ module GetStream
       FLOOR_CONTROL_KEYS = %w[model max_wait_ms].freeze
       PAGE_KEYS = %w[url title description refresh_hours].freeze
       CONNECTOR_KEYS = %w[name connector tools connection required].freeze
+      AGENT_KEYS = %w[config tool description timeout_ms max_tool_rounds].freeze
       TOOL_GROUP_KEYS = %w[name tools loading output_retention definitions].freeze
       TOOL_DEFINITION_KEYS = %w[name description parameters display_title approval].freeze
       TOOL_APPROVAL_KEYS = %w[title message reason_argument allow_title decline_title].freeze
@@ -329,6 +330,7 @@ module GetStream
         when "dispatch" then dispatch(value, file)
         when "connectors" then connectors(value, file)
         when "tools" then tools(value, file, node)
+        when "agents" then agents(value, file, node)
         when "sandbox_options" then sandbox_options(value, file)
         when "floor_control" then floor_control(value, file)
         end
@@ -413,6 +415,53 @@ module GetStream
         raise ConfigurationError, "#{file}: connectors must be a list" unless value.is_a?(Array)
 
         value.map { |entry| connector(entry, file) }
+      end
+
+      # The app's other text agents this one may hand work to, each offered to its model as a tool.
+      # Only the shape is read here; whether a value is in range, a tool name is well formed, or
+      # the agent named exists and may be handed work is the router's to say, on every sync.
+      def self.agents(value, file, node)
+        raise ConfigurationError, "#{file}: agents should be a list" unless value.is_a?(Array)
+
+        value.zip(node.children).map { |item, written| child_agent(item, file, written) }
+      end
+
+      def self.child_agent(item, file, node)
+        unless item.is_a?(Hash)
+          raise ConfigurationError, "#{file}: agents: each one is a mapping with a config and a tool"
+        end
+
+        fields = item.transform_keys(&:to_s)
+        unknown = (written_fields(node).keys - AGENT_KEYS).min
+        raise ConfigurationError, "#{file}: unknown agents setting: #{unknown}" if unknown
+
+        config = child_agent_text(fields["config"], "config", file)
+        tool = child_agent_text(fields["tool"], "tool", file)
+        if config.nil? || tool.nil?
+          raise ConfigurationError, "#{file}: agents: each one is a mapping with a config and a tool"
+        end
+
+        {
+          "config" => config,
+          "tool" => tool,
+          "description" => child_agent_text(fields["description"], "description", file),
+          "timeout_ms" => child_agent_integer(fields["timeout_ms"], "timeout_ms", file),
+          "max_tool_rounds" => child_agent_integer(fields["max_tool_rounds"], "max_tool_rounds", file)
+        }.compact
+      end
+
+      def self.child_agent_text(value, key, file)
+        return nil if value.nil? || value == ""
+        return value if value.is_a?(String)
+
+        raise ConfigurationError, "#{file}: agents.#{key} must be a string"
+      end
+
+      def self.child_agent_integer(value, key, file)
+        return nil if value.nil?
+        return value if value.is_a?(Integer)
+
+        raise ConfigurationError, "#{file}: agents.#{key} must be an integer"
       end
 
       # The groups of SDK functions that the agent can call. The old tools mapping is refused, and

@@ -796,6 +796,36 @@ class TestAgent < LocalRouterTest
     assert_equal [], sync_declaring("tools: []\n")["tools"]
   end
 
+  def test_sync_sends_agents_an_empty_list_included_and_none_when_agent_yaml_names_none
+    request = sync_declaring(<<~YAML)
+      mode: text
+      agents:
+        - config: billing
+          tool: ask_billing
+          description: Answers questions about invoices.
+          timeout_ms: 60000
+          max_tool_rounds: 4
+        - config: returns
+          tool: ask_returns
+          timeout_ms: 0
+          max_tool_rounds: -1
+    YAML
+
+    assert_equal [
+      { "config" => "billing", "tool" => "ask_billing",
+        "description" => "Answers questions about invoices.",
+        "timeout_ms" => 60_000, "max_tool_rounds" => 4 },
+      { "config" => "returns", "tool" => "ask_returns",
+        "timeout_ms" => 0, "max_tool_rounds" => -1 }
+    ], request["agents"]
+
+    assert_equal [], sync_declaring("agents: []\n")["agents"]
+
+    ["", "llm: llm-fast\n", "agents:\n", "agents: null\n"].each do |declared|
+      refute sync_declaring(declared).key?("agents"), declared
+    end
+  end
+
   def test_sync_sends_an_empty_connectors_list_so_the_stored_bindings_are_cleared
     assert_equal [], sync_declaring("connectors: []\n")["connectors"]
   end

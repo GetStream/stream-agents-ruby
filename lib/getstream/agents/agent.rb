@@ -381,6 +381,7 @@ module GetStream
           search: presence(settings["search"]), greeting: settings["greeting"],
           connectors: settings["connectors"]&.map { |entry| connector_binding(entry) },
           tools: settings["tools"],
+          agents: settings["agents"],
           keyterms: settings["keyterms"]&.then { |k| k unless k.empty? },
           video: video && { source: video["source"], max_frames: video["max_frames"] }.compact,
           dispatch: settings["dispatch"],
