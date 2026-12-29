@@ -501,6 +501,86 @@ class TestFolder < Minitest::Test
     end
   end
 
+  def test_agents_are_read_with_the_keys_the_router_takes_an_empty_list_included
+    {
+      "agents:\n  - config: billing\n    tool: ask_billing\n    description: Answers questions about invoices.\n" \
+      "    timeout_ms: 60000\n    max_tool_rounds: -1\n  - {config: returns, tool: ask_returns}\n" => [
+        { "config" => "billing", "tool" => "ask_billing",
+          "description" => "Answers questions about invoices.",
+          "timeout_ms" => 60_000, "max_tool_rounds" => -1 },
+        { "config" => "returns", "tool" => "ask_returns" }
+      ],
+      "agents: [{config: billing, tool: ask_billing, max_tool_rounds: 0}]\n" => [
+        { "config" => "billing", "tool" => "ask_billing", "max_tool_rounds" => 0 }
+      ],
+      # Whether a value is in range is the router's to say, so it is sent as written.
+      "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: 0\n" => [
+        { "config" => "billing", "tool" => "ask_billing", "timeout_ms" => 0 }
+      ],
+      "agents:\n  - config: billing\n    tool: ask_billing\n    description:\n    timeout_ms: ~\n    max_tool_rounds: null\n" => [
+        { "config" => "billing", "tool" => "ask_billing" }
+      ],
+      "agents:\n  - config: billing\n    tool: ask_billing\n    description: ''\n" => [
+        { "config" => "billing", "tool" => "ask_billing" }
+      ],
+      "agents: []\n" => []
+    }.each do |yaml, want|
+      write("agent.yaml", "name: jean\n#{yaml}")
+
+      assert_equal want, VA::Folder.load(@root).settings["agents"], yaml
+    end
+
+    ["", "agents:\n", "agents: null\n", "agents: ~\n", "agents:\n  # later\n"].each do |yaml|
+      write("agent.yaml", "name: jean\n#{yaml}")
+
+      assert_nil VA::Folder.load(@root).settings["agents"], yaml
+    end
+  end
+
+  def test_agents_that_cannot_be_read_are_refused_with_their_reason
+    {
+      "agents: billing\n" => "agents should be a list",
+      "agents: {}\n" => "agents should be a list",
+      "agents:\n  config: billing\n" => "agents should be a list",
+      "agents: true\n" => "agents should be a list",
+      "agents:\n  - billing\n" => "agents: each one is a mapping with a config and a tool",
+      "agents:\n  - ~\n" => "agents: each one is a mapping with a config and a tool",
+      "agents:\n  - [billing]\n" => "agents: each one is a mapping with a config and a tool",
+      "agents:\n  - tool: ask_billing\n" => "agents: each one is a mapping with a config and a tool",
+      "agents:\n  - config: billing\n" => "agents: each one is a mapping with a config and a tool",
+      "agents:\n  - config: ''\n    tool: ask_billing\n" =>
+        "agents: each one is a mapping with a config and a tool",
+      "agents:\n  - config: billing\n    tool: ''\n" =>
+        "agents: each one is a mapping with a config and a tool",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    timeout: 60000\n" =>
+        "unknown agents setting: timeout",
+      "agents:\n  - config: 123\n    tool: ask_billing\n" => "agents.config must be a string",
+      "agents:\n  - config: billing\n    tool: true\n" => "agents.tool must be a string",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    description: [a]\n" =>
+        "agents.description must be a string",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    description: 42\n" =>
+        "agents.description must be a string",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: 1m\n" =>
+        "agents.timeout_ms must be an integer",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: '60000'\n" =>
+        "agents.timeout_ms must be an integer",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: ''\n" =>
+        "agents.timeout_ms must be an integer",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    timeout_ms: true\n" =>
+        "agents.timeout_ms must be an integer",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    max_tool_rounds: 2.5\n" =>
+        "agents.max_tool_rounds must be an integer",
+      "agents:\n  - config: billing\n    tool: ask_billing\n    max_tool_rounds: four\n" =>
+        "agents.max_tool_rounds must be an integer"
+    }.each do |yaml, message|
+      write("agent.yaml", "name: jean\n#{yaml}")
+
+      error = assert_raises(VA::ConfigurationError, yaml) { VA::Folder.load(@root) }
+
+      assert_includes error.message, message, yaml
+    end
+  end
+
   def test_a_connector_the_file_cannot_bind_is_refused_with_its_reason
     {
       "connectors:\n  - \n" => "a connector needs a name",
